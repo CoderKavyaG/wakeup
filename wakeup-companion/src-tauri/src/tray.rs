@@ -137,7 +137,7 @@ pub fn build_tray(app: &AppHandle) -> Result<(), String> {
     builder.build(app).map_err(|e| e.to_string())?;
     app.manage(TrayHandles {
         status_item,
-        pause_resume_item,
+        pause_resume_item: pause_resume,
     });
     Ok(())
 }
