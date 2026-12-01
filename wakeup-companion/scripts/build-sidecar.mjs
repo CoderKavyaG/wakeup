@@ -31,6 +31,20 @@ fs.mkdirSync(binariesDir, { recursive: true });
 
 const { build } = await import('esbuild');
 
+// 1. Bundle Companion UI for WebView2 (resolves @tauri-apps/* bare imports)
+await build({
+  entryPoints: [path.join(companionDir, 'ui', 'src', 'main.js')],
+  bundle: true,
+  platform: 'browser',
+  target: 'es2022',
+  format: 'esm',
+  outfile: path.join(companionDir, 'ui', 'main.bundle.js'),
+  minify: true,
+});
+console.log('✅ Bundled companion UI: ui/main.bundle.js');
+
+// 2. Bundle wakeup-agent sidecar
+
 await build({
   entryPoints: [agentEntry],
   bundle: true,

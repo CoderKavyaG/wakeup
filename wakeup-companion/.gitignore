@@ -1,5 +1,6 @@
 node_modules/
 dist/
+ui/main.bundle.js
 src-tauri/target/
 src-tauri/gen/
 src-tauri/binaries/*.exe
