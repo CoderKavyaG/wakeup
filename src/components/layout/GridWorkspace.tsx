@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Responsive, WidthProvider } from "react-grid-layout/legacy";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -52,26 +52,38 @@ export function GridWorkspace() {
   const userName = session?.user?.name || "Developer";
   const [sequenceIndex, setSequenceIndex] = useState(0);
 
+  const lastLayoutSigRef = useRef<string>("");
+
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const onLayoutChange = (layout: any, allLayouts: any) => {
-    const simplify = (obj: any) => {
-      if (!obj) return "";
-      return Object.entries(obj)
-        .map(([bp, items]: any) => {
-          if (!Array.isArray(items)) return "";
-          return bp + ":" + items.map((l: any) => `${l.i}:${l.x},${l.y},${l.w},${l.h}`).sort().join(",");
-        })
-        .sort()
-        .join("|");
-    };
+  const onLayoutChange = useCallback(
+    (_layout: any, allLayouts: any) => {
+      const simplify = (obj: any) => {
+        if (!obj) return "";
+        return Object.entries(obj)
+          .map(([bp, items]: any) => {
+            if (!Array.isArray(items) || items.length === 0) return "";
+            return bp + ":" + items.map((l: any) => `${l.i}:${l.x},${l.y},${l.w},${l.h}`).sort().join(",");
+          })
+          .filter(Boolean)
+          .sort()
+          .join("|");
+      };
 
-    if (simplify(layouts) !== simplify(allLayouts)) {
-      setLayouts(allLayouts);
-    }
-  };
+      const nextSig = simplify(allLayouts);
+      const currentSig = simplify(useLayoutStore.getState().layouts);
+      if (!nextSig || nextSig === currentSig || nextSig === lastLayoutSigRef.current) {
+        return;
+      }
+      lastLayoutSigRef.current = nextSig;
+      requestAnimationFrame(() => {
+        setLayouts(allLayouts);
+      });
+    },
+    [setLayouts]
+  );
 
   const renderWidgetContent = (widget: any) => {
     switch (widget.type) {
