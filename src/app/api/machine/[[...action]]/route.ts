@@ -2,35 +2,34 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { agentFetch } from "@/lib/agentFetch";
 
+export const dynamic = "force-dynamic";
+
+function extractAgentPath(requestUrl: string): string {
+  const { pathname, searchParams } = new URL(requestUrl);
+  const subPath = pathname.replace(/^\/api\/machine/, "") || "/";
+  const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
+  return `${subPath}${query}`;
+}
+
 export async function GET(request: Request) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
-      console.warn("[API Machine GET] Unauthorized request to", request.url);
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
-    const { pathname, searchParams } = new URL(request.url);
-    const action = pathname.split('/').pop();
-    const query = searchParams.toString() ? `?${searchParams.toString()}` : '';
-    
-    console.log("[API Machine GET] Action:", action, "Query:", query);
-    
-    const res = await agentFetch(`/${action}${query}`, {
-      method: 'GET',
-    });
+    const agentPath = extractAgentPath(request.url);
+    const res = await agentFetch(agentPath, { method: "GET" });
+    const payload = await res.json().catch(() => ({ error: "Invalid agent response" }));
 
-    console.log("[API Machine GET] agentFetch status:", res.status);
-
-    if (!res.ok) {
-      return NextResponse.json({ error: "Agent returned error" }, { status: res.status });
-    }
-
-    const data = await res.json();
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error("[API Machine GET] Error:", error);
-    return NextResponse.json({ error: "Wakeup Agent is offline." }, { status: 503 });
+    return NextResponse.json(payload, { status: res.status });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Wakeup Agent is offline";
+    const isTimeout = message.toLowerCase().includes("timed out");
+    return NextResponse.json(
+      { error: isTimeout ? "Agent request timed out" : "Wakeup Agent is offline", code: isTimeout ? "timeout" : "offline" },
+      { status: isTimeout ? 504 : 503 }
+    );
   }
 }
 
@@ -38,33 +37,21 @@ export async function POST(request: Request) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
-      console.warn("[API Machine POST] Unauthorized request to", request.url);
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
-    const { pathname } = new URL(request.url);
-    const action = pathname.split('/').pop();
-    const body = await request.json();
+    const agentPath = extractAgentPath(request.url);
+    const body = await request.json().catch(() => ({}));
+    const res = await agentFetch(agentPath, { method: "POST", body });
+    const payload = await res.json().catch(() => ({ error: "Invalid agent response" }));
 
-    console.log("[API Machine POST] Action:", action, "Body:", body);
-
-    const res = await agentFetch(`/${action}`, {
-      method: 'POST',
-      body,
-    });
-
-    console.log("[API Machine POST] agentFetch status:", res.status);
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return NextResponse.json({ error: err.error || "Agent returned error" }, { status: res.status });
-    }
-
-    const data = await res.json();
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error("[API Machine POST] Error:", error);
-    return NextResponse.json({ error: "Wakeup Agent is offline." }, { status: 503 });
+    return NextResponse.json(payload, { status: res.status });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Wakeup Agent is offline";
+    const isTimeout = message.toLowerCase().includes("timed out");
+    return NextResponse.json(
+      { error: isTimeout ? "Agent request timed out" : "Wakeup Agent is offline", code: isTimeout ? "timeout" : "offline" },
+      { status: isTimeout ? 504 : 503 }
+    );
   }
 }
-

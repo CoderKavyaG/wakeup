@@ -1,0 +1,113 @@
+name: Build Wakeup Companion (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'companion-v*'
+    paths:
+      - 'wakeup-companion/**'
+      - 'wakeup-agent/**'
+      - '.github/workflows/build-companion.yml'
+
+jobs:
+  build-windows-companion:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: wakeup-companion/src-tauri
+
+      - name: Install machine-gateway dependencies
+        working-directory: machine-gateway
+        run: npm install --no-audit --no-fund
+
+      - name: Install wakeup-agent dependencies
+        working-directory: wakeup-agent
+        run: npm install --no-audit --no-fund
+
+      - name: Install wakeup-companion dependencies
+        working-directory: wakeup-companion
+        run: npm install --no-audit --no-fund
+
+      - name: Run agent and gateway test suites
+        shell: pwsh
+        run: |
+          node --test wakeup-agent/agent.test.js
+          node --test machine-gateway/tests/gateway.test.js
+
+      - name: Build standalone Windows sidecar
+        working-directory: wakeup-companion
+        run: npm run build:sidecar
+
+      - name: Verify sidecar binary and architecture
+        shell: pwsh
+        run: |
+          $exe = "wakeup-companion/src-tauri/binaries/wakeup-agent-x86_64-pc-windows-msvc.exe"
+          if (-not (Test-Path $exe)) { throw "Sidecar binary missing: $exe" }
+          node -e "
+            const { spawn } = require('child_process');
+            const child = spawn('$exe', [], { env: { ...process.env, WAKEUP_COMPANION_MODE: '1', WAKEUP_SUPERVISOR_TOKEN: 'ci-smoke', WAKEUP_CONTROL_PORT: '0' }, windowsHide: true });
+            const timer = setTimeout(() => { child.kill(); process.exit(1); }, 10000);
+            child.stdout.on('data', async (d) => {
+              for (const line of d.toString().split(/\r?\n/)) {
+                if (!line.trim().startsWith('{')) continue;
+                const msg = JSON.parse(line.trim());
+                if (msg.event === 'companion_ready') {
+                  const res = await fetch('http://127.0.0.1:' + msg.controlPort + '/companion/status', { headers: { 'x-supervisor-token': 'ci-smoke' } });
+                  if (res.status !== 200) process.exit(1);
+                  await fetch('http://127.0.0.1:' + msg.controlPort + '/companion/shutdown', { method: 'POST', headers: { 'x-supervisor-token': 'ci-smoke' } });
+                  clearTimeout(timer);
+                }
+              }
+            });
+            child.on('exit', (code) => process.exit(code || 0));
+          "
+
+      - name: Build Tauri NSIS installer
+        working-directory: wakeup-companion
+        run: npx tauri build
+
+      - name: Upload build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wakeup-companion-build-logs
+          path: |
+            wakeup-companion/dist/**
+            wakeup-companion/src-tauri/target/release/*.log
+          if-no-files-found: ignore
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $nsisDir = "wakeup-companion/src-tauri/target/release/bundle/nsis"
+          Get-ChildItem "$nsisDir/*.exe" | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Append -Encoding utf8 "$nsisDir/SHA256SUMS.txt"
+          }
+          Get-Content "$nsisDir/SHA256SUMS.txt"
+
+      - name: Upload NSIS installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wakeup-companion-windows-x64
+          path: |
+            wakeup-companion/src-tauri/target/release/bundle/nsis/*.exe
+            wakeup-companion/src-tauri/target/release/bundle/nsis/SHA256SUMS.txt
+          if-no-files-found: error

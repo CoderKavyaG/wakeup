@@ -37,7 +37,8 @@ import {
   Brain, CheckCircle2, Sparkles, Plus,
   HelpCircle, Activity, ChevronRight, X, Heart, 
   Code2, Play, AlertCircle, Pencil,
-  Eye, FolderOpen, GitCommit, Settings, Copy
+  Eye, FolderOpen, GitCommit, Settings, Copy,
+  User, GitFork, Building2, Layers
 } from "lucide-react";
 import { timeAgo } from "@/lib/utils";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -85,6 +86,7 @@ export function ProjectsWidget() {
 
   const vercel = useBootstrapStore(s => s.vercel);
   const loaded = useBootstrapStore(s => s.loaded);
+  const storeHasGithubToken = useBootstrapStore(s => s.hasGithubToken);
   const setVercelToken = useBootstrapStore(s => s.setVercelToken);
   const removeVercelToken = useBootstrapStore(s => s.removeVercelToken);
   const userId = useBootstrapStore(s => s.userId);
@@ -95,8 +97,14 @@ export function ProjectsWidget() {
   const [githubTokenInput, setGithubTokenInput] = useState("");
   const [vercelTokenInput, setVercelTokenInput] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
-  const [hasGithubToken, setHasGithubToken] = useState(false);
+  const [hasGithubToken, setHasGithubToken] = useState(storeHasGithubToken);
   const [showMascot, setShowMascot] = useState(true);
+
+  useEffect(() => {
+    if (loaded) {
+      setHasGithubToken(storeHasGithubToken);
+    }
+  }, [loaded, storeHasGithubToken]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -305,6 +313,7 @@ export function ProjectsWidget() {
   
   // List toggle state
   const [activeListTab, setActiveListTab] = useState<"github" | "local">("github");
+  const [githubCategory, setGithubCategory] = useState<"personal" | "forked" | "organization" | "all">("personal");
   const [hasSynced, setHasSynced] = useState(false);
 
   // Delete confirmation state (AlertDialog instead of confirm())
@@ -361,8 +370,24 @@ export function ProjectsWidget() {
   const { tasks, deleteTask } = useTaskStore();
   const { notes, fetchNotes, addNote: notesStoreAddNote, deleteNote: notesStoreDeleteNote } = useNoteStore();
 
-  // GitHub Stats State
-  const [githubStats, setGithubStats] = useState<Record<string, { lastCommit: string, issues: number, stars: number, lastCommitMsg: string | null }>>({});
+  // GitHub Stats State (hydrated from localStorage for instant reload)
+  const [githubStats, setGithubStats] = useState<Record<string, {
+    lastCommit: string;
+    issues: number;
+    stars: number;
+    lastCommitMsg: string | null;
+    owner?: string;
+    ownerType?: "User" | "Organization";
+    fork?: boolean;
+  }>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("wakeup_projects_github_stats_v1");
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return {};
+  });
   const [staleWarningCount, setStaleWarningCount] = useState(0);
   const [showStaleOnly, setShowStaleOnly] = useState(false);
   const [githubRepos, setGithubRepos] = useState<any[]>([]);
@@ -734,7 +759,10 @@ export function ProjectsWidget() {
                 lastCommit: repo.updated_at,
                 issues: repo.open_issues_count || 0,
                 stars: repo.stargazers_count || 0,
-                lastCommitMsg: repo.last_commit_message || null
+                lastCommitMsg: repo.last_commit_message || null,
+                owner: repo.owner,
+                ownerType: repo.ownerType,
+                fork: Boolean(repo.fork),
               };
 
               const updated = new Date(repo.updated_at);
@@ -754,6 +782,9 @@ export function ProjectsWidget() {
           const repos = data.repos || [];
           setGithubRepos(repos);
           setGithubStats(stats);
+          try {
+            localStorage.setItem("wakeup_projects_github_stats_v1", JSON.stringify(stats));
+          } catch {}
           setStaleWarningCount(staleCount);
           
           // Auto-update projects based on staleness
@@ -889,14 +920,77 @@ export function ProjectsWidget() {
     return !projects.some(p => p.githubUrl && normalizeGithubUrl(p.githubUrl) === normalizedUrl);
   });
 
+  const extractGithubOwner = (url: string | null | undefined): string => {
+    if (!url) return "";
+    const match = url.match(/github\.com\/([^/]+)\//i);
+    return match ? match[1] : "";
+  };
+
+  const getGithubProjectIdentity = (project: Project): {
+    category: "personal" | "forked" | "organization";
+    owner: string;
+    isOrg: boolean;
+    isFork: boolean;
+  } => {
+    const stats = githubStats[normalizeGithubUrl(project.githubUrl)];
+    const owner = stats?.owner || extractGithubOwner(project.githubUrl);
+    const currentUser = (githubUsernameInput || "coderkavyag").trim().toLowerCase();
+    const isOrg =
+      stats?.ownerType === "Organization" ||
+      (Boolean(owner) && owner.toLowerCase() !== currentUser);
+    const isFork = Boolean(stats?.fork);
+
+    if (isOrg) {
+      return { category: "organization", owner, isOrg: true, isFork };
+    }
+    if (isFork) {
+      return { category: "forked", owner, isOrg: false, isFork: true };
+    }
+    return { category: "personal", owner, isOrg: false, isFork: false };
+  };
+
+  const baseGithubProjects = projects
+    .filter(p => p.githubUrl && p.status !== "archived")
+    .filter(p => {
+      const stats = githubStats[normalizeGithubUrl(p.githubUrl)];
+      const isStale = (() => {
+        if (!stats) return false;
+        const daysAgo = (Date.now() - new Date(stats.lastCommit).getTime()) / (1000 * 3600 * 24);
+        return daysAgo > 90;
+      })();
+      return showStaleOnly ? isStale : !isStale;
+    })
+    .sort((a, b) => {
+      const aCommit = githubStats[normalizeGithubUrl(a.githubUrl)]?.lastCommit;
+      const bCommit = githubStats[normalizeGithubUrl(b.githubUrl)]?.lastCommit;
+      if (!aCommit) return 1;
+      if (!bCommit) return -1;
+      return new Date(bCommit).getTime() - new Date(aCommit).getTime();
+    });
+
+  const githubCategoryCounts = baseGithubProjects.reduce(
+    (acc, project) => {
+      const { category } = getGithubProjectIdentity(project);
+      acc[category] += 1;
+      acc.all += 1;
+      return acc;
+    },
+    { personal: 0, forked: 0, organization: 0, all: 0 }
+  );
+
+  const visibleGithubProjects =
+    githubCategory === "all"
+      ? baseGithubProjects
+      : baseGithubProjects.filter(p => getGithubProjectIdentity(p).category === githubCategory);
+
   return (
-    <div id="projects-widget" className="flex h-full w-full overflow-hidden text-foreground bg-[#0f0f11] rounded-xl">
+    <div id="projects-widget" className="@container flex h-full w-full overflow-hidden text-foreground bg-[#0f0f11] rounded-xl">
       {/* ── COLLAPSED VIEW (Always visible) ── */}
-      <div className={`flex flex-col h-full overflow-hidden transition-all duration-300 ${selectedProject ? "w-1/3 border-r border-white/10 pr-3" : "w-full"}`}>
-        <div className="flex items-center justify-between mb-4 shrink-0 px-1 pt-1">
-          <div className="flex items-center space-x-2">
-            <Folder className="w-4 h-4 text-primary" />
-            <h2 className="text-sm font-semibold tracking-wider uppercase text-secondary-foreground">Projects</h2>
+      <div className={`flex flex-col h-full overflow-hidden transition-all duration-300 px-4 py-3 ${selectedProject ? "w-1/3 border-r border-white/10" : "w-full"}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+          <div className="flex items-center space-x-2 min-w-0">
+            <Folder className="w-4 h-4 text-primary shrink-0" />
+            <h2 className="text-sm font-semibold tracking-wider uppercase text-secondary-foreground truncate">Projects</h2>
           </div>
           <div className="flex items-center bg-black/40 p-0.5 rounded-full border border-white/5 shadow-inner mx-1 shrink-0">
             <button 
@@ -925,20 +1019,30 @@ export function ProjectsWidget() {
                 {showStaleOnly ? "Stale" : "Active"}
               </button>
             )}
-            {!showMascot && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="w-6 h-6 hover:bg-white/5 text-amber-400/80 hover:text-amber-400 shrink-0"
+            <Tooltip>
+              <TooltipTrigger
+                type="button"
                 onClick={() => {
-                  setShowMascot(true);
-                  localStorage.removeItem("wakeup_hide_mascot");
+                  const next = !showMascot;
+                  setShowMascot(next);
+                  if (next) {
+                    localStorage.removeItem("wakeup_hide_mascot");
+                  } else {
+                    localStorage.setItem("wakeup_hide_mascot", "true");
+                  }
                 }}
-                title="Show Onboarding Mascot"
+                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                  showMascot
+                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                    : "hover:bg-white/5 text-white/40 hover:text-amber-400"
+                }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
-              </Button>
-            )}
+              </TooltipTrigger>
+              <TooltipContent className="bg-[#0f0f11] border border-white/10 text-xs text-white px-2.5 py-1.5 rounded-lg shadow-xl">
+                {showMascot ? "Hide Devy Guide" : "Show Devy Guide"}
+              </TooltipContent>
+            </Tooltip>
             <Button
               variant="ghost"
               size="icon"
@@ -954,12 +1058,18 @@ export function ProjectsWidget() {
 
         <div className="flex-1 flex flex-col min-h-0">
           <div 
-            className="flex-1 overflow-y-auto px-2 space-y-1.5 pb-4"
+            className="flex-1 overflow-y-auto px-0.5 space-y-1.5 pb-4"
             style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.08) transparent' }}
           >
              {activeListTab === "github" && (
               <>
-              {!hasGithubToken ? (
+              {!loaded && projects.length === 0 ? (
+                <div className="space-y-2 py-2">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-11 rounded-lg bg-white/[0.03] border border-white/[0.04] animate-pulse" />
+                  ))}
+                </div>
+              ) : loaded && !hasGithubToken ? (
                 <div className="p-3.5 bg-white/[0.02] border border-white/10 rounded-xl space-y-3 shadow-xl relative overflow-hidden my-2 mx-1 select-none">
                   <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
                   <div className="space-y-1">
@@ -1029,6 +1139,70 @@ export function ProjectsWidget() {
                 </div>
               ) : (
                 <>
+                  {/* Category Identity Filter Bar */}
+                  <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/5 mb-2 mx-0.5">
+                    {([
+                      {
+                        key: "personal" as const,
+                        label: "Personal",
+                        tooltip: "Personal repositories owned by you",
+                        icon: User,
+                        activeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+                        iconClass: "text-emerald-400",
+                      },
+                      {
+                        key: "forked" as const,
+                        label: "Forked",
+                        tooltip: "Forked repositories from other projects",
+                        icon: GitFork,
+                        activeClass: "bg-violet-500/15 text-violet-300 border-violet-500/30",
+                        iconClass: "text-violet-400",
+                      },
+                      {
+                        key: "organization" as const,
+                        label: "Org",
+                        tooltip: "Organization repositories (shared team repos)",
+                        icon: Building2,
+                        activeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+                        iconClass: "text-sky-400",
+                      },
+                      {
+                        key: "all" as const,
+                        label: "All",
+                        tooltip: "All GitHub repositories",
+                        icon: Layers,
+                        activeClass: "bg-white/10 text-white border-white/20",
+                        iconClass: "text-white/70",
+                      },
+                    ]).map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = githubCategory === tab.key;
+                      const count = githubCategoryCounts[tab.key];
+                      return (
+                        <Tooltip key={tab.key}>
+                          <TooltipTrigger
+                            type="button"
+                            onClick={() => setGithubCategory(tab.key)}
+                            className={`flex-1 flex items-center justify-center gap-1 px-1.5 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider border transition-all duration-200 cursor-pointer ${
+                              isActive
+                                ? tab.activeClass
+                                : "border-transparent text-muted-foreground hover:text-white hover:bg-white/5"
+                            }`}
+                          >
+                            <Icon className={`w-3 h-3 shrink-0 ${isActive ? tab.iconClass : "text-white/40"}`} />
+                            {!selectedProject && <span className="hidden @[310px]:inline">{tab.label}</span>}
+                            <span className={`font-mono text-[8px] px-1 rounded-full ${isActive ? "bg-black/30 text-white/90" : "text-white/35"}`}>
+                              {count}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent className="bg-[#0f0f11] border border-white/10 text-xs text-white px-2.5 py-1.5 rounded-lg shadow-xl">
+                            {tab.tooltip} ({count})
+                          </TooltipContent>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
+
                   {projects.filter(p => p.githubUrl).length === 0 && (
                     <div className="text-center py-4 text-xs text-muted-foreground">
                       No GitHub repositories synced to your workspace yet.
@@ -1050,32 +1224,41 @@ export function ProjectsWidget() {
                   )}
                 </>
               )}
-              {projects.filter(p => p.githubUrl).sort((a, b) => {
-                const aCommit = githubStats[normalizeGithubUrl(a.githubUrl)]?.lastCommit;
-                const bCommit = githubStats[normalizeGithubUrl(b.githubUrl)]?.lastCommit;
-                if (!aCommit) return 1;
-                if (!bCommit) return -1;
-                return new Date(bCommit).getTime() - new Date(aCommit).getTime();
-              }).filter(p => {
-                if (p.status === "archived") return false;
-                const stats = githubStats[normalizeGithubUrl(p.githubUrl)];
-                const isStale = (() => {
-                  if (!stats) return false;
-                  const daysAgo = (Date.now() - new Date(stats.lastCommit).getTime()) / (1000 * 3600 * 24);
-                  return daysAgo > 90;
-                })();
-                return showStaleOnly ? isStale : !isStale;
-              }).map((project) => {
+              {visibleGithubProjects.length === 0 && hasGithubToken && projects.filter(p => p.githubUrl).length > 0 && (
+                <div className="text-center py-6 text-xs text-muted-foreground">
+                  No {showStaleOnly ? "stale" : "active"} {githubCategory === "all" ? "GitHub" : githubCategory} projects.
+                </div>
+              )}
+              {visibleGithubProjects.map((project) => {
                 const stats = githubStats[normalizeGithubUrl(project.githubUrl)];
+                const identity = getGithubProjectIdentity(project);
                 const isSelected = selectedProject?.id === project.id;
                 const daysAgo = stats ? Math.floor((Date.now() - new Date(stats.lastCommit).getTime()) / (1000 * 3600 * 24)) : 0;
                 const isStale = daysAgo > 90;
 
+                const IdentityIcon =
+                  identity.category === "organization"
+                    ? Building2
+                    : identity.category === "forked"
+                    ? GitFork
+                    : User;
+                const identityColor =
+                  identity.category === "organization"
+                    ? "text-sky-400/80"
+                    : identity.category === "forked"
+                    ? "text-violet-400/80"
+                    : "text-emerald-400/70";
+                const identityLabel =
+                  identity.category === "organization"
+                    ? `Organization • ${identity.owner || "Org"}`
+                    : identity.category === "forked"
+                    ? `Forked repository${identity.owner ? ` • ${identity.owner}` : ""}`
+                    : `Personal • ${identity.owner || "You"}`;
+
                 return (
                   <div 
-
                     key={project.id} 
-                    className={`px-3 py-2.5 rounded-lg flex items-center justify-between cursor-pointer transition-all duration-200 border border-transparent 
+                    className={`group px-3 py-2.5 rounded-lg flex items-center justify-between cursor-pointer transition-all duration-200 border border-transparent 
                       ${isSelected ? "bg-primary/10 border-primary/20 shadow-sm" : "bg-transparent hover:bg-white/5 hover:border-white/10"}
                       ${isStale ? "opacity-70 hover:opacity-100" : ""}`}
                     onClick={() => setSelectedProject(project)}
@@ -1088,12 +1271,25 @@ export function ProjectsWidget() {
                           project.status === "completed" ? "bg-white/30 shadow-white/10" :
                           project.status === "stale" ? "bg-amber-400 shadow-amber-400/50" : "bg-zinc-400 shadow-zinc-500/50"
                         }`} />
+                        <Tooltip>
+                          <TooltipTrigger className={`shrink-0 flex items-center ${identityColor}`}>
+                            <IdentityIcon className="w-3 h-3" />
+                          </TooltipTrigger>
+                          <TooltipContent className="bg-[#0f0f11] border border-white/10 text-xs text-white px-2 py-1 rounded-md shadow-xl">
+                            {identityLabel}
+                          </TooltipContent>
+                        </Tooltip>
                         <div
-                          className="truncate max-w-[120px] text-sm font-medium text-white"
+                          className="truncate min-w-0 text-sm font-medium text-white"
                           title={project.name}
                         >
                           {project.name}
                         </div>
+                        {identity.category === "organization" && identity.owner && !selectedProject && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/20 text-sky-300/80 text-[8px] font-mono truncate max-w-[90px] shrink-0">
+                            {identity.owner}
+                          </span>
+                        )}
                         {stats?.issues > 0 && (
                           <button 
                             onClick={(e) => { e.stopPropagation(); window.open(`${project.githubUrl}/issues`); }}
@@ -1349,23 +1545,24 @@ export function ProjectsWidget() {
 
           {/* Mascot card at the bottom of the sidebar */}
           {showMascot && (
-            <div className="shrink-0 mt-2 p-3 bg-white/[0.01] border border-white/[0.04] rounded-xl relative select-none">
+            <div className="shrink-0 mt-2 p-3 bg-[#141417]/95 border border-white/10 rounded-xl relative select-none overflow-hidden shadow-xl">
+              <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-500/35 to-transparent" />
               {/* Close Button */}
               <button
                 onClick={() => {
                   setShowMascot(false);
                   localStorage.setItem("wakeup_hide_mascot", "true");
                 }}
-                className="absolute top-1.5 right-1.5 text-white/30 hover:text-white/70 hover:bg-white/5 p-1 rounded transition-colors cursor-pointer z-10"
+                className="absolute top-2 right-2 text-white/30 hover:text-white hover:bg-white/10 p-1 rounded-md transition-colors cursor-pointer z-10"
                 title="Dismiss guide"
               >
                 <X className="w-3 h-3" />
               </button>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 pr-4">
                 {/* Devy Cartoon Mascot SVG */}
                 <div className="shrink-0 relative">
-                  <svg className="w-14 h-16" viewBox="0 0 64 80" fill="none">
+                  <svg className="w-12 h-14" viewBox="0 0 64 80" fill="none">
                     {/* Hair back */}
                     <path d="M12 25c0-12 10-15 20-15s20 3 20 15v10H12V25z" fill="#EA580C" />
                     {/* Face */}
@@ -1393,20 +1590,18 @@ export function ProjectsWidget() {
                     {/* Arm pointing */}
                     <path d="M44 52c4 1 8-2 10-6s1-4-1-5-6 2-7 6l-2 5z" fill="#FED7AA" />
                   </svg>
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-green-500 border border-black animate-pulse" />
+                  <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-400 border border-[#141417] animate-pulse" />
                 </div>
 
-                {/* Retro Cartoon Speech Bubble next to Devy */}
-                <div className="flex-1 min-w-0 relative">
-                  <div className="bg-white text-slate-900 text-[10px] leading-relaxed p-3 rounded-xl border-2 border-slate-900 shadow-[2px_2px_0px_rgba(0,0,0,0.95)] relative">
-                    {/* Tail pointing to Devy */}
-                    <div className="absolute top-5 -left-[7px] w-3 h-3 bg-white border-l-2 border-b-2 border-slate-900 rotate-45 transform" />
+                {/* Dark Cockpit Guide Bubble */}
+                <div className="flex-1 min-w-0">
+                  <div className="bg-white/[0.03] border border-white/10 text-white/80 text-[10px] leading-relaxed p-2.5 rounded-lg">
                     <p className="font-sans">
-                      <span className="font-bold text-[#B45309]">Welcome Chief!</span> You can control your tasks and manage features in depth by clicking <span className="font-bold text-blue-600">Project OS</span> in your header!
+                      <span className="font-bold text-amber-400">Devy Tip:</span> Manage tasks, milestones &amp; deep project context in <span className="font-semibold text-white">Project OS</span>.
                     </p>
                     <button
                       onClick={() => useProjectOSStore.getState().open()}
-                      className="mt-1.5 text-[9px] text-[#0284C7] hover:text-[#0369A1] uppercase tracking-wider font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                      className="mt-1.5 text-[9px] text-amber-400 hover:text-amber-300 uppercase tracking-wider font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       Launch Project OS →
                     </button>
@@ -1871,38 +2066,6 @@ export function ProjectsWidget() {
                     ? "Connected! You can send messages directly to @AssistmeOs_Bot to capture tasks, ideas, and notes onto your Wakeup dashboard instantly."
                     : "Message this code to the bot @AssistmeOs_Bot to link your accounts and start capturing tasks, ideas, and notes on the go."}
                 </p>
-              </div>
-            </div>
-
-            <div className="border-t border-white/5 pt-4 space-y-2">
-              <label className="text-xs font-mono font-semibold text-white/70 flex items-center justify-between uppercase tracking-wider">
-                <span>Onboarding Guide Mascot</span>
-              </label>
-              <div className="flex items-center justify-between bg-white/[0.01] border border-white/[0.04] rounded-lg p-3">
-                <span className="text-[10px] font-mono text-white/40">
-                  {showMascot ? "Devy the mascot is currently visible on the dashboard." : "Devy the mascot is currently hidden."}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className={`h-7 px-2.5 text-[9px] font-mono uppercase tracking-wider font-bold border transition-all cursor-pointer ${
-                    showMascot 
-                      ? "border-rose-500/30 text-rose-400 hover:bg-rose-500/10 hover:text-rose-300" 
-                      : "border-amber-500/30 text-amber-400 hover:bg-amber-500/10 hover:text-amber-300"
-                  }`}
-                  onClick={() => {
-                    const nextState = !showMascot;
-                    setShowMascot(nextState);
-                    if (nextState) {
-                      localStorage.removeItem("wakeup_hide_mascot");
-                    } else {
-                      localStorage.setItem("wakeup_hide_mascot", "true");
-                    }
-                  }}
-                >
-                  {showMascot ? "Hide Mascot" : "Reveal Mascot"}
-                </Button>
               </div>
             </div>
 

@@ -1,0 +1,15 @@
+{
+  "name": "wakeup-agent",
+  "version": "2.0.0",
+  "description": "Wakeup Machine Control local companion sidecar",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test agent.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}

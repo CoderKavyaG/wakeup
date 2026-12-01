@@ -6,11 +6,17 @@ import { useTaskStore } from '@/store/useTaskStore'
 export default function AmbientBar() {
   const [time, setTime] = useState({ ist: '', ny: '', sf: '', date: '', day: '' })
   const derived = useBootstrapStore(s => s.derived)
+  const githubSignal = useBootstrapStore(s => s.githubSignal)
+  const githubUsername = useBootstrapStore(s => s.githubUsername)
   const tasks = useTaskStore(s => s.tasks)
+  const [hour, setHour] = useState(() => new Date().getHours())
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
     const update = () => {
       const now = new Date()
+      setHour(now.getHours())
       const ist = now.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })
       const ny = now.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: true })
       const sf = now.toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hour12: true })
@@ -22,6 +28,57 @@ export default function AmbientBar() {
     const interval = setInterval(update, 1000)
     return () => clearInterval(interval)
   }, [])
+
+  // Compute live streak status (prefer bootstrap githubSignal, fallback to localStorage cache after mount)
+  const streakInfo = (() => {
+    if (!mounted) return null
+    let sig = githubSignal
+    if (!sig && typeof window !== 'undefined') {
+      try {
+        const user = (githubUsername || localStorage.getItem('GITHUB_USERNAME') || 'coderkavyag').toLowerCase()
+        const raw = localStorage.getItem(`wakeup_github_widget_cache_v1_${user}`)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed?.stats) {
+            sig = {
+              currentStreak: parsed.stats.currentStreak ?? 0,
+              longestStreak: parsed.stats.longestStreak ?? 0,
+              todayContributions: parsed.stats.todayContributions ?? 0,
+            }
+          }
+        }
+      } catch {}
+    }
+    if (!sig) return null
+
+    const { currentStreak, longestStreak, todayContributions } = sig
+    if (currentStreak > 0 && todayContributions === 0) {
+      if (hour >= 18) {
+        const hoursLeft = Math.max(1, 24 - hour)
+        return {
+          text: `${currentStreak}d streak at risk · ${hoursLeft}h left today`,
+          tone: 'urgent' as const,
+        }
+      }
+      return {
+        text: `${currentStreak}d streak · 0 commits today`,
+        tone: 'warn' as const,
+      }
+    }
+    if (currentStreak === 0 && longestStreak > 0) {
+      return {
+        text: `Streak broken (best ${longestStreak}d) · commit today to restart`,
+        tone: 'broken' as const,
+      }
+    }
+    if (currentStreak > 0 && todayContributions > 0) {
+      return {
+        text: `${currentStreak}d streak · ${todayContributions} today`,
+        tone: 'good' as const,
+      }
+    }
+    return null
+  })()
 
   const todayTaskCount = derived?.todayTasks.length ?? 0
   const overdueCount = derived?.totalOverdue ?? 0
@@ -62,6 +119,32 @@ export default function AmbientBar() {
 
       {/* Right: live signals */}
       <div className="flex items-center gap-3">
+        {streakInfo && (
+          <span
+            className={`text-[10px] flex items-center gap-1.5 font-mono px-2 py-0.5 rounded border ${
+              streakInfo.tone === 'urgent'
+                ? 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                : streakInfo.tone === 'broken'
+                ? 'bg-rose-500/[0.07] border-rose-500/20 text-rose-300/85'
+                : streakInfo.tone === 'warn'
+                ? 'bg-amber-500/10 border-amber-500/20 text-amber-300'
+                : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full inline-block ${
+                streakInfo.tone === 'urgent'
+                  ? 'bg-rose-400 animate-pulse'
+                  : streakInfo.tone === 'broken'
+                  ? 'bg-rose-400'
+                  : streakInfo.tone === 'warn'
+                  ? 'bg-amber-400'
+                  : 'bg-emerald-400'
+              }`}
+            />
+            {streakInfo.text}
+          </span>
+        )}
         {failedDeploy && (
           <span className="text-[11px] text-red-400/85 flex items-center gap-1 font-mono uppercase font-bold bg-red-400/10 px-2 py-0.5 rounded border border-red-500/20" title={`Failed deployment for ${failedDeploy.name}`}>
             <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse inline-block" />

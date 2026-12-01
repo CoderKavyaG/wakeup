@@ -42,8 +42,21 @@ export async function GET(request: Request) {
 
     if (existingCache) {
       const cacheAge = Date.now() - new Date(existingCache.updatedAt).getTime();
-      // If within TTL, return fresh cache
-      if (cacheAge < CACHE_TTL_MS) {
+      const cachedData = existingCache.data as {
+        profile?: { avatarUrl?: unknown };
+        repos?: Array<{ fork?: unknown; ownerType?: unknown }>;
+        stats?: { openPrs?: unknown };
+      } | null;
+      const hasIdentityMetadata =
+        !cachedData?.repos?.length ||
+        (typeof cachedData.repos[0].fork === "boolean" && typeof cachedData.repos[0].ownerType === "string");
+      const hasProfileAndOss =
+        Boolean(cachedData?.profile?.avatarUrl) &&
+        typeof cachedData?.stats?.openPrs === "number" &&
+        typeof (cachedData?.stats as any)?.longestStreak === "number" &&
+        Array.isArray((cachedData as any)?.ossItems?.openPrs);
+      // If within TTL and includes identity + profile/OSS metadata, return fresh cache
+      if (cacheAge < CACHE_TTL_MS && hasIdentityMetadata && hasProfileAndOss) {
         return NextResponse.json({
           ...(existingCache.data as object),
           tokenStatus: token ? "valid" : "not_configured"
@@ -128,6 +141,8 @@ export async function GET(request: Request) {
         id: r.id,
         name: r.name,
         owner: r.owner?.login || username,
+        ownerType: r.owner?.type === "Organization" ? "Organization" : "User",
+        fork: Boolean(r.fork),
         description: r.description || null,
         html_url: r.html_url,
         updated_at: r.pushed_at || r.updated_at,
@@ -186,11 +201,66 @@ export async function GET(request: Request) {
       percentage: totalLangs > 0 ? Math.round((count / totalLangs) * 100) : 0
     })).sort((a, b) => b.percentage - a.percentage);
 
-    // 4. GraphQL Query for Contributions Calendar (Parameterized variables)
+    // 4. GraphQL Query for Profile, Contributions Calendar & Open Source PR/Issue Lists
     const graphQuery = `
       query($login: String!) {
         user(login: $login) {
+          login
+          name
+          avatarUrl
+          openPrs: pullRequests(first: 15, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+            totalCount
+            nodes {
+              id
+              title
+              url
+              createdAt
+              updatedAt
+              state
+              repository {
+                nameWithOwner
+              }
+            }
+          }
+          mergedPrs: pullRequests(first: 15, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) {
+            totalCount
+            nodes {
+              id
+              title
+              url
+              createdAt
+              mergedAt
+              state
+              repository {
+                nameWithOwner
+              }
+            }
+          }
+          closedPrs: pullRequests(states: CLOSED) {
+            totalCount
+          }
+          openIssues: issues(first: 15, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+            totalCount
+            nodes {
+              id
+              title
+              url
+              createdAt
+              updatedAt
+              state
+              repository {
+                nameWithOwner
+              }
+            }
+          }
+          closedIssues: issues(states: CLOSED) {
+            totalCount
+          }
           contributionsCollection {
+            totalCommitContributions
+            totalPullRequestContributions
+            totalIssueContributions
+            totalPullRequestReviewContributions
             contributionCalendar {
               totalContributions
               weeks {
@@ -212,11 +282,74 @@ export async function GET(request: Request) {
     });
 
     let currentStreak = 0;
+    let longestStreak = 0;
+    let todayContributions = 0;
     let totalContributions = 0;
+    let profile: { login: string; name: string | null; avatarUrl: string | null } = {
+      login: username,
+      name: null,
+      avatarUrl: null,
+    };
+    let openPrs = 0;
+    let mergedPrs = 0;
+    let closedPrs = 0;
+    let openIssues = 0;
+    let closedIssues = 0;
+    let prReviews = 0;
+    let ossItems: {
+      openPrs: Array<{ id: string; title: string; url: string; repo: string; date: string; state: string }>;
+      mergedPrs: Array<{ id: string; title: string; url: string; repo: string; date: string; state: string }>;
+      openIssues: Array<{ id: string; title: string; url: string; repo: string; date: string; state: string }>;
+    } = {
+      openPrs: [],
+      mergedPrs: [],
+      openIssues: [],
+    };
 
     if (graphRes.ok) {
       const graphData = await graphRes.json();
-      const calendar = graphData?.data?.user?.contributionsCollection?.contributionCalendar;
+      const gUser = graphData?.data?.user;
+      if (gUser) {
+        profile = {
+          login: gUser.login || username,
+          name: gUser.name || null,
+          avatarUrl: gUser.avatarUrl || null,
+        };
+        openPrs = gUser.openPrs?.totalCount || 0;
+        mergedPrs = gUser.mergedPrs?.totalCount || 0;
+        closedPrs = gUser.closedPrs?.totalCount || 0;
+        openIssues = gUser.openIssues?.totalCount || 0;
+        closedIssues = gUser.closedIssues?.totalCount || 0;
+        prReviews = gUser.contributionsCollection?.totalPullRequestReviewContributions || 0;
+
+        ossItems = {
+          openPrs: (gUser.openPrs?.nodes || []).map((n: any) => ({
+            id: n.id,
+            title: n.title,
+            url: n.url,
+            repo: n.repository?.nameWithOwner || "",
+            date: n.updatedAt || n.createdAt,
+            state: "OPEN",
+          })),
+          mergedPrs: (gUser.mergedPrs?.nodes || []).map((n: any) => ({
+            id: n.id,
+            title: n.title,
+            url: n.url,
+            repo: n.repository?.nameWithOwner || "",
+            date: n.mergedAt || n.createdAt,
+            state: "MERGED",
+          })),
+          openIssues: (gUser.openIssues?.nodes || []).map((n: any) => ({
+            id: n.id,
+            title: n.title,
+            url: n.url,
+            repo: n.repository?.nameWithOwner || "",
+            date: n.updatedAt || n.createdAt,
+            state: "OPEN",
+          })),
+        };
+      }
+      const calendar = gUser?.contributionsCollection?.contributionCalendar;
       if (calendar) {
         totalContributions = calendar.totalContributions || 0;
         
@@ -227,19 +360,30 @@ export async function GET(request: Request) {
         const todayStr = new Date().toISOString().split("T")[0];
         const yesterdayStr = new Date(Date.now() - 24 * 3600 * 1000).toISOString().split("T")[0];
 
-        // Find today or yesterday to start streak logic
+        const todayEntry = allDays.find((d: any) => d.date === todayStr);
+        todayContributions = todayEntry?.contributionCount || 0;
+
+        // Compute longest streak across the entire year
+        let running = 0;
+        for (let i = allDays.length - 1; i >= 0; i--) {
+          if (allDays[i].contributionCount > 0) {
+            running++;
+            if (running > longestStreak) longestStreak = running;
+          } else {
+            running = 0;
+          }
+        }
+
+        // Find today or yesterday to start current streak logic
         const startDayIndex = allDays.findIndex((d: any) => d.date === todayStr || d.date === yesterdayStr);
         
         if (startDayIndex !== -1) {
-          // If the most recent valid day (today or yesterday) has 0 contributions, and it's yesterday, streak is 0.
-          // If it's today with 0, we should check yesterday.
           let startIndex = startDayIndex;
           if (allDays[startIndex].date === todayStr && allDays[startIndex].contributionCount === 0) {
             startIndex = startIndex + 1; // Check yesterday
           }
 
           if (allDays[startIndex] && allDays[startIndex].contributionCount > 0) {
-            // Count backwards
             for (let i = startIndex; i < allDays.length; i++) {
               if (allDays[i].contributionCount > 0) {
                 currentStreak++;
@@ -250,50 +394,87 @@ export async function GET(request: Request) {
           }
         }
       }
+    } else {
+      // Fallback to public user profile endpoint when GraphQL is unavailable
+      try {
+        const userRes = await fetch(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers });
+        if (userRes.ok) {
+          const userData = await userRes.json();
+          profile = {
+            login: userData.login || username,
+            name: userData.name || null,
+            avatarUrl: userData.avatar_url || null,
+          };
+        }
+      } catch {
+        // ignore fallback failure
+      }
     }
 
-    // 5. Fetch Parallel Commits for active repos (Cap to 20 to avoid rate limits)
+    // 5. Fetch Parallel Commits authored ONLY by the user across active repos (Cap to 20 to avoid rate limits)
+    const userReposWithCommits = new Set<number>();
     const commitPromises = activeRepos.slice(0, 20).map(async (repo) => {
       try {
-        const cRes = await fetch(`https://api.github.com/repos/${repo.owner}/${repo.name}/commits?per_page=1`, {
-          headers
-        });
+        const cRes = await fetch(
+          `https://api.github.com/repos/${repo.owner}/${repo.name}/commits?author=${encodeURIComponent(username)}&per_page=3`,
+          { headers }
+        );
         if (cRes.ok) {
           const cData = await cRes.json();
-          if (cData && cData.length > 0) {
-            const c = cData[0];
-            return {
+          if (Array.isArray(cData) && cData.length > 0) {
+            userReposWithCommits.add(repo.id);
+            const isOrg = repo.ownerType === "Organization" || repo.owner.toLowerCase() !== username.toLowerCase();
+            const category = isOrg ? "organization" : repo.fork ? "forked" : "personal";
+            return cData.map((c: any) => ({
               sha: c.sha.substring(0, 7),
               repoName: repo.name,
+              repoOwner: repo.owner,
+              category,
               message: c.commit.message,
               date: c.commit.committer.date,
               url: c.html_url
-            };
+            }));
           }
         }
       } catch (e) {
         // ignore individual repo failure
       }
-      return null;
+      return [];
     });
 
     const commitResults = await Promise.all(commitPromises);
     const commits = commitResults
+      .flat()
       .filter(Boolean)
       .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, 10);
+      .slice(0, 30);
+
+    processedRepos = processedRepos.map((r) => ({
+      ...r,
+      hasUserCommits: userReposWithCommits.has(r.id),
+    }));
 
     const payload = {
       username,
+      profile,
       tokenStatus,
       repos: processedRepos,
       commits,
+      ossItems,
       stats: {
         totalRepos: processedRepos.length,
         activeReposCount: activeRepos.length,
         staleReposCount: staleRepos.length,
         currentStreak,
+        longestStreak,
+        todayContributions,
         totalContributions,
+        openPrs,
+        mergedPrs,
+        closedPrs,
+        openIssues,
+        closedIssues,
+        prReviews,
         languageBreakdown
       },
       updatedAt: new Date().toISOString()

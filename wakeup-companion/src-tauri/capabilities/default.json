@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Strictly scoped permissions for Wakeup Companion UI",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "autostart:default",
+    "process:allow-restart"
+  ]
+}

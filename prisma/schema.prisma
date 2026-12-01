@@ -217,6 +217,42 @@ model User {
   captureMessages CaptureMessage[]
   projectTasks    ProjectTask[]
   telegramLink    TelegramLink?
+  machines        Machine[]
+}
+
+model Machine {
+  id              String    @id @default(cuid())
+  ownerUserId     String
+  owner           User      @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  displayName     String
+  platform        String
+  hostname        String
+  publicKey       String
+  agentVersion    String    @default("2.0.0")
+  protocolVersion Int       @default(1)
+  capabilities    String[]  @default([])
+  lastSeenAt      DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([ownerUserId])
+}
+
+model MachinePairingToken {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  pollSecret  String    @unique
+  publicKey   String
+  hostname    String
+  platform    String
+  displayName String
+  ownerUserId String?
+  machineId   String?
+  approvedAt  DateTime?
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime  @default(now())
 }
 
 model SavedTrend {

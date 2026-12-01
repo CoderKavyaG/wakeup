@@ -9,13 +9,29 @@ export interface AgentResponse {
   text: () => Promise<string>;
 }
 
-function getAgentSecret(): string | null {
+function getAgentDir(): string {
+  return path.join(process.cwd(), "wakeup-agent");
+}
+
+function getAgentSecret(): string {
   try {
-    const secretPath = path.join(process.cwd(), "wakeup-agent", ".agent-secret");
-    return fs.readFileSync(secretPath, "utf-8").trim();
+    return fs.readFileSync(path.join(getAgentDir(), ".agent-secret"), "utf-8").trim();
   } catch {
-    return null;
+    return "";
   }
+}
+
+export function getActiveAgentPort(): number {
+  try {
+    const portFilePath = path.join(getAgentDir(), "active-port.json");
+    if (fs.existsSync(portFilePath)) {
+      const data = JSON.parse(fs.readFileSync(portFilePath, "utf8"));
+      if (data && typeof data.port === "number") {
+        return data.port;
+      }
+    }
+  } catch {}
+  return 3131;
 }
 
 export function agentFetch(
@@ -24,37 +40,23 @@ export function agentFetch(
     method?: string;
     headers?: Record<string, string>;
     body?: any;
+    timeoutMs?: number;
   } = {}
 ): Promise<AgentResponse> {
-  let activePort = 3131;
-  try {
-    const portFilePath = path.join(process.cwd(), "wakeup-agent", "active-port.json");
-    if (fs.existsSync(portFilePath)) {
-      const content = fs.readFileSync(portFilePath, "utf8");
-      const data = JSON.parse(content);
-      if (data && typeof data.port === "number") {
-        activePort = data.port;
-      }
-    }
-  } catch (e) {
-    console.error("Failed to read active port, defaulting to 3131:", e);
-  }
+  const activePort = getActiveAgentPort();
+  const normalizedPath = actionPath.startsWith("/") ? actionPath : `/${actionPath}`;
+  const url = new URL(`https://127.0.0.1:${activePort}${normalizedPath}`);
 
   return new Promise((resolve, reject) => {
-    const urlStr = `https://local.wakeup.com:${activePort}${
-      actionPath.startsWith("/") ? actionPath : "/" + actionPath
-    }`;
-    const url = new URL(urlStr);
-
     const secret = getAgentSecret();
     const mergedHeaders: Record<string, string> = {
       Accept: "application/json",
-      "x-wakeup-agent-secret": secret || "",
+      "x-wakeup-agent-secret": secret,
       ...(options.headers || {}),
     };
 
     let bodyStr = "";
-    if (options.body) {
+    if (options.body !== undefined) {
       bodyStr = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
       if (!mergedHeaders["Content-Type"]) {
         mergedHeaders["Content-Type"] = "application/json";
@@ -62,34 +64,34 @@ export function agentFetch(
       mergedHeaders["Content-Length"] = Buffer.byteLength(bodyStr).toString();
     }
 
-    const reqOptions: https.RequestOptions = {
-      method: options.method || "GET",
-      hostname: url.hostname,
-      port: url.port,
-      path: url.pathname + url.search,
-      headers: mergedHeaders,
-      rejectUnauthorized: false, // Bypass self-signed certificate validation for local loopback agent
-    };
-
-    const req = https.request(reqOptions, (res) => {
-      let data = "";
-      res.on("data", (chunk) => {
-        data += chunk;
-      });
-      res.on("end", () => {
-        resolve({
-          ok: res.statusCode ? res.statusCode >= 200 && res.statusCode < 300 : false,
-          status: res.statusCode || 500,
-          json: async () => {
-            try {
-              return JSON.parse(data);
-            } catch (err) {
-              throw new Error("Failed to parse JSON response: " + data);
-            }
-          },
-          text: async () => data,
+    const req = https.request(
+      {
+        method: options.method || "GET",
+        hostname: "127.0.0.1",
+        port: url.port,
+        path: url.pathname + url.search,
+        headers: mergedHeaders,
+        rejectUnauthorized: false, // Self-signed local loopback cert
+        timeout: options.timeoutMs ?? 6000,
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => {
+          data += chunk;
         });
-      });
+        res.on("end", () => {
+          resolve({
+            ok: Boolean(res.statusCode && res.statusCode >= 200 && res.statusCode < 300),
+            status: res.statusCode || 500,
+            json: async () => JSON.parse(data),
+            text: async () => data,
+          });
+        });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error("Agent request timed out"));
     });
 
     req.on("error", (err) => {
@@ -99,7 +101,6 @@ export function agentFetch(
     if (bodyStr) {
       req.write(bodyStr);
     }
-
     req.end();
   });
 }

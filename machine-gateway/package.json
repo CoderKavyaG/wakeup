@@ -1,0 +1,14 @@
+{
+  "name": "wakeup-machine-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Persistent WebSocket gateway for Wakeup Machine Control 2.0",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/gateway.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.21.0"
+  }
+}
