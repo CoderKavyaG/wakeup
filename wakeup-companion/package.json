@@ -1,0 +1,23 @@
+{
+  "name": "wakeup-companion",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Wakeup Developer OS — Windows Desktop Companion",
+  "scripts": {
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "node scripts/build-sidecar.mjs && tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.2.0",
+    "@tauri-apps/plugin-autostart": "^2.2.0",
+    "@tauri-apps/plugin-process": "^2.2.0",
+    "@tauri-apps/plugin-shell": "^2.2.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0",
+    "esbuild": "^0.24.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

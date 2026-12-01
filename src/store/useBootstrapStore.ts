@@ -31,11 +31,16 @@ interface BootstrapState {
   ai: { hasGroqApiKey: boolean; hasOpenrouterApiKey: boolean } | null;
   userId: string | null;
   telegramLinked: boolean;
+  hasGithubToken: boolean;
+  githubUsername: string | null;
+  githubSignal: { currentStreak: number; longestStreak: number; todayContributions: number } | null;
   lastBootstrapped: number | null;
   bootstrap: (force?: boolean) => Promise<void>;
   setVercelToken: (token: string) => Promise<void>;
   removeVercelToken: () => Promise<void>;
 }
+
+const BOOTSTRAP_CACHE_KEY = "wakeup_bootstrap_cache_v1";
 
 export const useBootstrapStore = create<BootstrapState>((set, get) => ({
   loaded: false,
@@ -46,13 +51,46 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
   ai: null,
   userId: null,
   telegramLinked: false,
+  hasGithubToken: false,
+  githubUsername: null,
+  githubSignal: null,
   lastBootstrapped: null,
 
   bootstrap: async (force = false) => {
     // Guard: don't double-fetch if already loading or recently loaded (<30s ago)
-    const { loading, lastBootstrapped } = get();
+    const { loading, lastBootstrapped, loaded } = get();
     if (loading) return;
     if (!force && lastBootstrapped && Date.now() - lastBootstrapped < 30_000) return;
+
+    // Instant SWR hydration from localStorage so reload never flashes empty/onboarding UI
+    if (!loaded && typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem(BOOTSTRAP_CACHE_KEY);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          if (cached && typeof cached === "object") {
+            useProjectStore.getState().setProjects(cached.projects ?? []);
+            useTaskStore.getState().setTasks(cached.tasks ?? []);
+            useNoteStore.getState().setNotes(cached.notes ?? []);
+            useUrlStore.getState().setUrls(cached.urls ?? []);
+            useIdeaStore.getState().setIdeas(cached.ideas ?? []);
+            set({
+              loaded: true,
+              derived: cached.derived ?? null,
+              vercel: cached.vercel ?? null,
+              ai: cached.ai ?? null,
+              userId: cached.userId ?? null,
+              telegramLinked: !!cached.telegramLinked,
+              hasGithubToken: !!cached.hasGithubToken,
+              githubUsername: cached.githubUsername ?? null,
+              githubSignal: cached.githubSignal ?? null,
+            });
+          }
+        }
+      } catch {
+        // ignore corrupted cache
+      }
+    }
 
     set({ loading: true, error: null });
 
@@ -122,6 +160,31 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
       useUrlStore.getState().setUrls(data.urls ?? []);
       useIdeaStore.getState().setIdeas(data.ideas ?? []);
 
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(
+            BOOTSTRAP_CACHE_KEY,
+            JSON.stringify({
+              projects: data.projects ?? [],
+              tasks: data.tasks ?? [],
+              notes: data.notes ?? [],
+              urls: data.urls ?? [],
+              ideas: data.ideas ?? [],
+              derived: data.derived ?? null,
+              vercel: data.vercel ?? null,
+              ai: data.ai ?? null,
+              userId: data.userId ?? null,
+              telegramLinked: !!data.telegramLinked,
+              hasGithubToken: !!data.hasGithubToken,
+              githubUsername: data.githubUsername ?? null,
+              githubSignal: data.githubSignal ?? null,
+            })
+          );
+        } catch {
+          // ignore quota errors
+        }
+      }
+
       set({
         loaded: true,
         loading: false,
@@ -130,6 +193,9 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
         ai: data.ai ?? null,
         userId: data.userId ?? null,
         telegramLinked: !!data.telegramLinked,
+        hasGithubToken: !!data.hasGithubToken,
+        githubUsername: data.githubUsername ?? null,
+        githubSignal: data.githubSignal ?? null,
         lastBootstrapped: Date.now(),
       });
     } catch (e) {

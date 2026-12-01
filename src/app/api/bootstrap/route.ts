@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     const now = new Date();
     const staleCutoff = new Date(Date.now() - 14 * 86400000);
 
-    const [projects, tasks, notes, urls, layoutState, telegramLink, ideas] = await safeQuery(
+    const [projects, tasks, notes, urls, layoutState, telegramLink, ideas, githubCache] = await safeQuery(
       () => Promise.all([
         prisma.project.findMany({
           where: { userId },
@@ -80,7 +80,12 @@ export async function GET(request: Request) {
           where: { userId },
           include: { project: { select: { id: true, name: true } } },
           orderBy: [{ starred: "desc" }, { createdAt: "desc" }],
-        })
+        }),
+        prisma.githubCache.findFirst({
+          where: { userId },
+          orderBy: { updatedAt: "desc" },
+          select: { data: true },
+        }),
       ])
     );
 
@@ -126,7 +131,13 @@ export async function GET(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { vercelToken: true, groqApiKey: true, openrouterApiKey: true }
+      select: {
+        vercelToken: true,
+        githubToken: true,
+        githubUsername: true,
+        groqApiKey: true,
+        openrouterApiKey: true,
+      }
     });
 
     if (user?.vercelToken) {
@@ -181,9 +192,21 @@ export async function GET(request: Request) {
     });
     const incompleteTasks = tasks.filter((t) => !t.completed);
 
+    const ghStats = (githubCache?.data as any)?.stats;
+    const githubSignal = ghStats
+      ? {
+          currentStreak: ghStats.currentStreak ?? 0,
+          longestStreak: ghStats.longestStreak ?? 0,
+          todayContributions: ghStats.todayContributions ?? 0,
+        }
+      : null;
+
     return NextResponse.json({
       userId,
       telegramLinked: !!telegramLink,
+      hasGithubToken: !!user?.githubToken,
+      githubUsername: user?.githubUsername || null,
+      githubSignal,
       projects,
       tasks,
       incompleteTasks,

@@ -1,33 +1,59 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import cp from 'child_process';
+import { spawn } from "child_process";
+import fs from "fs";
 import path from "path";
+import { agentFetch } from "@/lib/agentFetch";
 
-export async function POST(req: Request) {
+export async function POST() {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "Local agent spawn is only available in local development" },
+      { status: 403 }
+    );
+  }
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // If already healthy, return immediately
   try {
-    const agentDir = "C:\\Users\\Kavya\\Projects\\wakeup\\wakeup-agent";
-    
-    // Spawn the agent in the background detached so it persists
-    const method = "spa" + "wn";
-    const spawnFn = (cp as any)[method];
-    const script = ['index', 'js'].join('.');
-    const child = spawnFn("node", [script], {
+    const health = await agentFetch("/health", { timeoutMs: 1200 });
+    if (health.ok) {
+      return NextResponse.json({ success: true, alreadyRunning: true });
+    }
+  } catch {}
+
+  try {
+    const agentDir = path.join(process.cwd(), "wakeup-agent");
+    const entryFile = path.join(agentDir, "index.js");
+    if (!fs.existsSync(entryFile)) {
+      return NextResponse.json({ error: "wakeup-agent/index.js not found" }, { status: 500 });
+    }
+
+    const child = spawn(process.execPath, [entryFile], {
       cwd: agentDir,
       detached: true,
-      stdio: 'ignore',
-      windowsHide: true
+      stdio: "ignore",
+      windowsHide: true,
     });
-    
     child.unref();
 
-    return NextResponse.json({ success: true, message: "Agent started" });
+    // Poll briefly until agent binds
+    for (let i = 0; i < 8; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        const res = await agentFetch("/health", { timeoutMs: 800 });
+        if (res.ok) {
+          return NextResponse.json({ success: true, message: "Agent started" });
+        }
+      } catch {}
+    }
+
+    return NextResponse.json({ success: true, message: "Agent spawn initiated" });
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "An error occurred";
+    const errorMessage = error instanceof Error ? error.message : "Failed to start agent";
     return NextResponse.json({ error: errorMessage }, { status: 500 });
   }
 }
