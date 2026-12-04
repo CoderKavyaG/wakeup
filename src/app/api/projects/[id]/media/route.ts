@@ -1,31 +1,44 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { writeFile, mkdir, unlink } from "fs/promises";
-import path from "path";
+import { resolvePublicHttpUrl } from "@/lib/publicUrlGuard";
+import {
+  resolveMediaStorageAdapter,
+  StorageNotConfiguredError,
+  validateAndBuildMediaObject,
+} from "@/lib/mediaStorage";
 
 export const dynamic = "force-dynamic";
 
 // ── OG metadata fetcher ──
 async function fetchOGData(url: string) {
   try {
+    const safeUrl = await resolvePublicHttpUrl(url);
+    if (!safeUrl) {
+      return { ogImage: null, ogTitle: null, ogDesc: null };
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(url, {
+    const res = await fetch(safeUrl.toString(), {
       headers: { "User-Agent": "Wakeup/1.0" },
+      redirect: "manual",
       signal: controller.signal,
     });
     clearTimeout(timeout);
+    if (!res.ok) {
+      return { ogImage: null, ogTitle: null, ogDesc: null };
+    }
     const html = await res.text();
-    const ogImage = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i)?.[1]
+    const rawOgImage = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i)?.[1]
                  || html.match(/<meta\s+content="([^"]+)"\s+property="og:image"/i)?.[1];
+    const safeOgImage = rawOgImage ? await resolvePublicHttpUrl(rawOgImage) : null;
     const ogTitle = html.match(/<meta\s+property="og:title"\s+content="([^"]+)"/i)?.[1]
                  || html.match(/<meta\s+content="([^"]+)"\s+property="og:title"/i)?.[1]
                  || html.match(/<title>([^<]+)<\/title>/i)?.[1];
     const ogDesc  = html.match(/<meta\s+property="og:description"\s+content="([^"]+)"/i)?.[1]
                  || html.match(/<meta\s+content="([^"]+)"\s+property="og:description"/i)?.[1]
                  || html.match(/<meta\s+name="description"\s+content="([^"]+)"/i)?.[1];
-    return { ogImage: ogImage || null, ogTitle: ogTitle || null, ogDesc: ogDesc || null };
+    return { ogImage: safeOgImage?.toString() || null, ogTitle: ogTitle || null, ogDesc: ogDesc || null };
   } catch {
     return { ogImage: null, ogTitle: null, ogDesc: null };
   }
@@ -88,28 +101,47 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: "No files provided" }, { status: 400 });
       }
 
-      const uploadDir = path.join(process.cwd(), "public", "uploads", userId, id);
-      await mkdir(uploadDir, { recursive: true });
+      let storage;
+      try {
+        storage = resolveMediaStorageAdapter();
+      } catch (err) {
+        if (err instanceof StorageNotConfiguredError) {
+          return NextResponse.json({ error: err.message }, { status: 503 });
+        }
+        throw err;
+      }
 
       const created = [];
       for (const file of files) {
-        // Sanitize filename
-        const ext = path.extname(file.name) || ".png";
-        const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
-        const filePath = path.join(uploadDir, safeName);
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        let prepared;
+        try {
+          prepared = validateAndBuildMediaObject({
+            bytes: buffer,
+            declaredMimeType: file.type || null,
+            userId,
+            projectId: id,
+          });
+        } catch (err) {
+          return NextResponse.json(
+            { error: err instanceof Error ? err.message : "Invalid file upload" },
+            { status: 400 }
+          );
+        }
 
-        const buffer = Buffer.from(await file.arrayBuffer());
-        await writeFile(filePath, buffer);
-
-        const publicUrl = `/uploads/${userId}/${id}/${safeName}`;
+        const stored = await storage.putObject({
+          objectKey: prepared.objectKey,
+          bytes: buffer,
+          contentType: prepared.verified.mimeType,
+        });
 
         const media = await prisma.mediaItem.create({
           data: {
             type,
-            url: publicUrl,
+            url: stored.url,
             title: title || file.name,
-            mimeType: file.type || null,
-            sizeBytes: buffer.length,
+            mimeType: prepared.verified.mimeType,
+            sizeBytes: buffer.byteLength,
             projectId: id,
             userId,
           },
@@ -124,8 +156,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const body = await request.json();
     const { type, url, title, description } = body;
 
-    if (!url) {
+    if (!url || typeof url !== "string") {
       return NextResponse.json({ error: "URL is required" }, { status: 400 });
+    }
+    const safeExternalUrl = await resolvePublicHttpUrl(url);
+    if (!safeExternalUrl) {
+      return NextResponse.json({ error: "Only valid public HTTP/HTTPS URLs are permitted" }, { status: 400 });
     }
 
     // For link previews, fetch OG metadata
@@ -192,11 +228,10 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    // Delete file from disk if it's a local upload
-    if (item.url.startsWith("/uploads/")) {
-      const filePath = path.join(process.cwd(), "public", item.url);
-      try { await unlink(filePath); } catch {}
-    }
+    try {
+      const storage = resolveMediaStorageAdapter({ isServerlessOrProd: false });
+      await storage.deleteObject({ url: item.url, userId, projectId: id });
+    } catch {}
 
     await prisma.mediaItem.delete({ where: { id: mediaId } });
 
