@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "xterm/css/xterm.css";
 
 @font-face {
   font-family: 'Satoshi';
@@ -14,15 +13,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-next-sans), system-ui, sans-serif;
+  --font-mono: var(--font-next-mono), ui-monospace, monospace;
+  --font-display: var(--font-next-bricolage), system-ui, sans-serif;
+  --font-body: var(--font-next-jakarta), var(--font-next-sans), system-ui, sans-serif;
+  --font-heading: var(--font-next-sans), sans-serif;
   --font-satoshi: 'Satoshi', sans-serif;
-  --font-poppins: var(--font-poppins);
-  
-  --color-brand-blue: #97C2EC;
-  --color-brand-beige: #D6D0C2;
-  --color-brand-gray: #1F1F1F;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -77,51 +73,6 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-
-  --animate-drift: drift 25s infinite ease-in-out;
-  --animate-drift-reverse: drift-reverse 30s infinite ease-in-out;
-  --animate-spotlight: spotlight 2s ease .75s 1 normal forwards;
-}
-
-@keyframes drift {
-  0% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  33% {
-    transform: translate(30px, -50px) scale(1.1);
-  }
-  66% {
-    transform: translate(-20px, 20px) scale(0.95);
-  }
-  100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-}
-
-@keyframes drift-reverse {
-  0% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  33% {
-    transform: translate(-40px, 30px) scale(0.9);
-  }
-  66% {
-    transform: translate(30px, -20px) scale(1.05);
-  }
-  100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-}
-
-@keyframes spotlight {
-  0% {
-    opacity: 0;
-    transform: translate(-72%, -62%) scale(0.5);
-  }
-  100% {
-    opacity: 1;
-    transform: translate(-50%,-40%) scale(1);
-  }
 }
 
 :root, .dark {
@@ -180,18 +131,6 @@
   --sidebar-ring: #7C5CFC;
 }
 
-.light-landing {
-  --background: #FAF9F6;
-  --foreground: #1F1F1F;
-  --card: rgba(255, 255, 255, 0.85);
-  --card-foreground: #1F1F1F;
-  --text-primary: #1F1F1F;
-  --text-muted: #71717a;
-  --border: rgba(0, 0, 0, 0.08);
-  --muted: #FAF9F6;
-  --muted-foreground: #71717a;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -227,10 +166,6 @@
   }
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
-  }
-  .bg-dot-grid {
-    background-image: radial-gradient(rgba(59, 83, 233, 0.06) 1.2px, transparent 1.2px);
-    background-size: 24px 24px;
   }
 }
 

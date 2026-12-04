@@ -57,19 +57,32 @@ export default auth(async (req) => {
   }
 
   // 3. Page Routes Authentication Checks
-  const isPublicRoute = nextUrl.pathname === "/";
+  const PUBLIC_ROUTES = new Set([
+    "/",
+    "/privacy",
+    "/terms",
+    "/docs",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/opengraph-image",
+  ]);
+  const isPublicRoute = PUBLIC_ROUTES.has(nextUrl.pathname);
 
   if (isLoggedIn && nextUrl.pathname === "/") {
     return Response.redirect(new URL("/dashboard", nextUrl));
   }
 
   if (!isPublicRoute && !isLoggedIn) {
-    return Response.redirect(new URL("/", nextUrl));
+    const loginUrl = new URL("/", nextUrl);
+    if (nextUrl.pathname.startsWith("/pair")) {
+      loginUrl.searchParams.set("next", `${nextUrl.pathname}${nextUrl.search}`);
+    }
+    return Response.redirect(loginUrl);
   }
 });
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|mp4|mp3|pdf|woff|woff2|ttf|otf)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|opengraph-image|.*\\.(?:png|jpg|jpeg|gif|svg|ico|webp|avif|mp4|mp3|pdf|glb|txt|xml|webmanifest|woff|woff2|ttf|otf)).*)",
   ],
 };

@@ -1,29 +1,78 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono, Poppins } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import {
+  Bricolage_Grotesque,
+  Geist,
+  Geist_Mono,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SessionProvider } from "next-auth/react";
-import { ClientBootstrap } from "@/components/ClientBootstrap";
 
 const geistSans = Geist({
-  variable: "--font-sans",
+  variable: "--font-next-sans",
   subsets: ["latin"],
 });
 
 const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+  variable: "--font-next-mono",
   subsets: ["latin"],
 });
 
-const poppins = Poppins({
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
-  variable: "--font-poppins",
+const bricolage = Bricolage_Grotesque({
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-next-bricolage",
   subsets: ["latin"],
 });
+
+const plusJakarta = Plus_Jakarta_Sans({
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-next-jakarta",
+  subsets: ["latin"],
+});
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F4F1EA" },
+    { media: "(prefers-color-scheme: dark)", color: "#070709" },
+  ],
+};
 
 export const metadata: Metadata = {
-  title: "Wakeup | Developer Operating System",
-  description: "A personal developer operating system and cockpit",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://wakeup.sh")
+  ),
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Wakeup",
+  },
+  title: {
+    default: "Wakeup — Build without losing the thread",
+    template: "%s — Wakeup",
+  },
+  description:
+    "Keep your projects, tasks and development machine connected in one workspace.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "Wakeup — Build without losing the thread.",
+    description:
+      "Keep your projects, tasks and development machine connected in one workspace.",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Wakeup — Build without losing the thread",
+    description:
+      "Keep your projects, tasks and development machine connected in one workspace.",
+  },
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
@@ -44,14 +93,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${geistSans.variable} ${geistMono.variable} ${poppins.variable} h-full antialiased`}
+      className={`dark ${geistSans.variable} ${geistMono.variable} ${bricolage.variable} ${plusJakarta.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans">
         <SessionProvider>
-          <TooltipProvider>
-            <ClientBootstrap />
-            {children}
-          </TooltipProvider>
+          <TooltipProvider>{children}</TooltipProvider>
         </SessionProvider>
       </body>
     </html>
