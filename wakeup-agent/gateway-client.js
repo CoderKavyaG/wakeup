@@ -1,6 +1,6 @@
 const WebSocket = require('ws');
 const os = require('os');
-const { loadOrCreateIdentity, clearPairedMachineId, signNonce } = require('./identity');
+const { loadOrCreateIdentity, readIdentityMetaSafe, clearPairedMachineId, signNonce } = require('./identity');
 const { writeLog } = require('./logger');
 
 const PROTOCOL_VERSION = 1;
@@ -18,6 +18,11 @@ const COMPANION_CAPABILITIES = [
   'workspace.read',
   'workspace.open',
   'workspace.launchScript',
+  'workspace.register',
+  'workspace.scan',
+  'workspace.pickFolder',
+  'workspace.readTopicFiles',
+  'workspace.writeContext',
   'application.launch',
 ];
 
@@ -59,7 +64,23 @@ class GatewayClient {
   }
 
   getStatus() {
-    const identity = loadOrCreateIdentity();
+    let identity;
+    try {
+      identity = readIdentityMetaSafe();
+    } catch (err) {
+      return {
+        state: 'error',
+        paired: false,
+        machineId: null,
+        machineName: os.hostname(),
+        gatewayUrl: this.gatewayUrl,
+        paused: this.paused,
+        attempts: this.attempts,
+        connectedAt: this.connectedAt,
+        lastError: err?.message || this.lastError || 'Failed to read device identity',
+      };
+    }
+
     let state = 'disconnected';
     if (!identity.machineId) {
       state = 'unpaired';
@@ -67,6 +88,8 @@ class GatewayClient {
       state = 'paused';
     } else if (this.ws && this.ws.readyState === WebSocket.OPEN && this.authenticated) {
       state = 'connected';
+    } else if (this.lastError && String(this.lastError).includes('DPAPI')) {
+      state = 'error';
     } else if (!this.stopped) {
       state = 'connecting';
     }
@@ -129,7 +152,16 @@ class GatewayClient {
 
   connect() {
     if (this.stopped) return;
-    const identity = loadOrCreateIdentity();
+    let identity;
+    try {
+      identity = loadOrCreateIdentity();
+    } catch (err) {
+      this.authenticated = false;
+      this.lastError = err?.message || 'Unable to unlock device identity key';
+      writeLog('error', 'gateway.identity_error', { error: this.lastError });
+      this.scheduleReconnect();
+      return;
+    }
     if (!identity.machineId) {
       return;
     }

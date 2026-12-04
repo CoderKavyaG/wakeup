@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { gatewayFetch } from "@/lib/gatewayClient";
 import { isAllowedCapability } from "@/lib/machineProtocol";
+import { canExecuteMachineCapability } from "@/lib/machineAuth";
 
 export async function POST(
   request: Request,
@@ -33,9 +34,13 @@ export async function POST(
     return NextResponse.json({ error: `Action "${action}" is not allowed` }, { status: 400 });
   }
 
-  if (!machine.capabilities.includes(action)) {
+  if (!canExecuteMachineCapability(machine.capabilities, action)) {
     return NextResponse.json({ error: `Capability "${action}" is not enabled on this machine` }, { status: 403 });
   }
+
+  const defaultTimeout = action === "workspace.pickFolder" ? 60000 : 12000;
+  const maxTimeout = action === "workspace.pickFolder" ? 60000 : 30000;
+  const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || defaultTimeout, 1000), maxTimeout);
 
   try {
     const gw = await gatewayFetch("/internal/command", {
@@ -44,14 +49,17 @@ export async function POST(
         deviceId: machine.id,
         action,
         payload,
-        timeoutMs,
+        timeoutMs: boundedTimeout,
       },
-      timeoutMs: (Number(timeoutMs) || 12000) + 2000,
+      timeoutMs: boundedTimeout + 2000,
     });
 
     if (!gw.ok) {
       return NextResponse.json(
-        { error: gw.data?.error || "Gateway command failed", code: gw.data?.code },
+        {
+          error: gw.data?.error?.message || gw.data?.error || "Gateway command failed",
+          code: gw.data?.error?.code || gw.data?.code,
+        },
         { status: gw.status }
       );
     }

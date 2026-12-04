@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getAgentUrl } from "@/lib/agentClient";
+import { MachineCapability } from "@/lib/machineProtocol";
 
 export type ConnectionState =
   | "disconnected"
@@ -115,6 +116,13 @@ const POLL_INTERVAL_MS = 8000;
 const BASE_BACKOFF_MS = 2000;
 const MAX_BACKOFF_MS = 30000;
 const MAX_AUTO_RETRIES = 4;
+
+function isLocalhostBrowser(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")
+  );
+}
 
 class MachineConnectionManager {
   private store: MachineConnectionStore = {
@@ -232,7 +240,10 @@ class MachineConnectionManager {
     window.addEventListener("pageshow", handleResume);
   }
 
-  private async fetchSnapshotOverTransport(signal: AbortSignal): Promise<{
+  private async fetchSnapshotOverTransport(
+    signal: AbortSignal,
+    allowLocalFallback = false
+  ): Promise<{
     mode: "gateway" | "local";
     snapshot: MachineSnapshot;
   }> {
@@ -253,6 +264,12 @@ class MachineConnectionManager {
         targetId = onlineMachine ? onlineMachine.id : null;
       }
       this.emit({ machines, selectedMachineId: targetId });
+
+      if (machines.length === 0 && !allowLocalFallback) {
+        const err: any = new Error("No paired machine configured.");
+        err.code = "no_paired_machines";
+        throw err;
+      }
 
       const targetMachine = machines.find((m) => m.id === targetId);
       if (targetMachine && targetMachine.online) {
@@ -310,7 +327,7 @@ class MachineConnectionManager {
     return { mode: "local", snapshot };
   }
 
-  async connect(): Promise<void> {
+  async connect(allowLocalFallback = false): Promise<void> {
     this.attachLifecycle();
     this.clearTimers();
     this.abortController?.abort();
@@ -325,7 +342,10 @@ class MachineConnectionManager {
     });
 
     try {
-      const { mode, snapshot } = await this.fetchSnapshotOverTransport(controller.signal);
+      const { mode, snapshot } = await this.fetchSnapshotOverTransport(
+        controller.signal,
+        allowLocalFallback
+      );
       if (gen !== this.generation) return;
 
       const hasPartialErrors = Boolean(
@@ -345,6 +365,17 @@ class MachineConnectionManager {
       this.scheduleNextPoll();
     } catch (err: any) {
       if (err?.name === "AbortError" || gen !== this.generation) return;
+      if (err?.code === "no_paired_machines") {
+        this.emit({
+          state: "offline",
+          mode: "none",
+          snapshot: null,
+          stale: false,
+          reconnectAttempts: 0,
+          lastError: null,
+        });
+        return;
+      }
       if (err?.code === "machine_revoked") {
         this.emit({
           state: "revoked",
@@ -388,7 +419,7 @@ class MachineConnectionManager {
 
   async manualReconnect(): Promise<void> {
     this.emit({ reconnectAttempts: 0 });
-    await this.connect();
+    await this.connect(true);
   }
 
   async startAgent(): Promise<{ ok: boolean; error?: string }> {
@@ -492,6 +523,141 @@ class MachineConnectionManager {
     await this.manualReconnect();
     return true;
   }
+
+  private async resolveTargetMachineId(): Promise<string | null> {
+    if (this.store.selectedMachineId) {
+      const selected = this.store.machines.find((m) => m.id === this.store.selectedMachineId);
+      if (selected?.online) return selected.id;
+    }
+    const existingOnline = this.store.machines.find((m) => m.online);
+    if (existingOnline) return existingOnline.id;
+
+    try {
+      const res = await fetch("/api/machines", { cache: "no-store" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const machines: RegisteredMachine[] = Array.isArray(data.machines) ? data.machines : [];
+      const online = machines.find((m) => m.online);
+      if (online) {
+        this.emit({ machines, selectedMachineId: this.store.selectedMachineId || online.id });
+        return online.id;
+      }
+    } catch {}
+    return null;
+  }
+
+  async runMachineCommand<T = any>(
+    action: MachineCapability,
+    payload: Record<string, unknown> = {},
+    timeoutMs?: number
+  ): Promise<{ ok: true; result: T } | { ok: false; status: number; error: string; code?: string }> {
+    const machineId = await this.resolveTargetMachineId();
+    if (!machineId) {
+      return {
+        ok: false,
+        status: 503,
+        error: "No online paired machine connected. Start Wakeup Companion and ensure it is online.",
+        code: "machine_offline",
+      };
+    }
+
+    const res = await fetch(`/api/machines/${machineId}/command`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, payload, ...(timeoutMs ? { timeoutMs } : {}) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.status === "success") {
+      return { ok: true, result: data.result as T };
+    }
+    return {
+      ok: false,
+      status: res.status,
+      error: data.error?.message || data.error || "Machine command failed",
+      code: data.code || data.error?.code,
+    };
+  }
+
+  async registerWorkspace(path: string): Promise<{ ok: boolean; path?: string; error?: string }> {
+    const v2 = await this.runMachineCommand<{ success: boolean; path: string }>("workspace.register", { path });
+    if (v2.ok) return { ok: true, path: v2.result?.path || path };
+    if (isLocalhostBrowser() && v2.code === "machine_offline") {
+      const res = await fetch(getAgentUrl("/register-workspace"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      if (res.ok) return { ok: true, path };
+      const err = await res.json().catch(() => ({}));
+      return { ok: false, error: err.error || "Failed to register workspace" };
+    }
+    return { ok: false, error: v2.error };
+  }
+
+  async scanWorkspace(path: string): Promise<{ ok: true; data: any } | { ok: false; status: number; error: string }> {
+    const v2 = await this.runMachineCommand("workspace.scan", { path });
+    if (v2.ok) return { ok: true, data: v2.result };
+    if (isLocalhostBrowser() && v2.code === "machine_offline") {
+      const res = await fetch(getAgentUrl("/scan-project"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return { ok: true, data };
+      return { ok: false, status: res.status, error: data.error || "Scan failed" };
+    }
+    return { ok: false, status: v2.status, error: v2.error };
+  }
+
+  async pickAndScanFolder(): Promise<{ ok: true; cancelled?: boolean; data?: any } | { ok: false; status: number; error: string }> {
+    const v2 = await this.runMachineCommand<any>("workspace.pickFolder", {}, 60000);
+    if (v2.ok) {
+      if (v2.result?.cancelled) return { ok: true, cancelled: true };
+      return { ok: true, cancelled: false, data: v2.result };
+    }
+    if (isLocalhostBrowser() && v2.code === "machine_offline") {
+      const res = await fetch(getAgentUrl("/pick-and-scan-folder"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.error === "No folder selected") return { ok: true, cancelled: true };
+        return { ok: false, status: res.status, error: data.error || "Folder picker failed" };
+      }
+      return { ok: true, cancelled: false, data };
+    }
+    return { ok: false, status: v2.status, error: v2.error };
+  }
+
+  async generateContext(folderPath: string): Promise<{ ok: boolean; error?: string }> {
+    const reg = await this.registerWorkspace(folderPath);
+    if (!reg.ok) return { ok: false, error: reg.error || "Failed to register workspace" };
+
+    const scan = await this.scanWorkspace(folderPath);
+    if (!scan.ok) return { ok: false, error: scan.error };
+
+    const aiRes = await fetch("/api/projects/generate-context", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scanned: scan.data }),
+    });
+    const aiData = await aiRes.json().catch(() => ({}));
+    if (!aiRes.ok || !aiData.claudeMd || !aiData.agentsMd) {
+      return { ok: false, error: aiData.error || "Failed to generate context files" };
+    }
+
+    const writeRes = await this.runMachineCommand("workspace.writeContext", {
+      path: folderPath,
+      claudeMd: aiData.claudeMd,
+      agentsMd: aiData.agentsMd,
+    });
+    if (!writeRes.ok) {
+      return { ok: false, error: writeRes.error };
+    }
+    return { ok: true };
+  }
 }
 
 export const machineConnection = new MachineConnectionManager();
@@ -530,6 +696,7 @@ export function useMachineConnection(workspacePath?: string) {
       expectedProcessName?: string | null;
       expectedStartedAt?: string | null;
       force?: boolean;
+      confirmed?: boolean;
     }) => machineConnection.executeAction("processes.stop", params),
     openPath: (path: string, app: "vscode" | "explorer") =>
       machineConnection.executeAction("workspace.open", { path, app }),

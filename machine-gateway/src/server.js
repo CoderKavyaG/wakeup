@@ -49,7 +49,14 @@ function createGatewayServer({ verifyDevice = fetchDeviceFromRegistry, onDeviceP
   const manager = new GatewayConnectionManager({ verifyDevice, onDevicePresenceChange });
 
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    let url;
+    try {
+      url = new URL(req.url || "/", 'http://localhost');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'invalid_url' }));
+      return;
+    }
 
     if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/ready')) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -99,11 +106,16 @@ function createGatewayServer({ verifyDevice = fetchDeviceFromRegistry, onDeviceP
       req.on('end', () => {
         try {
           const parsed = JSON.parse(body || '{}');
-          if (parsed.deviceId) {
-            manager.disconnectDevice(parsed.deviceId, 4403, 'Device revoked by user');
+          const deviceId = typeof parsed.deviceId === 'string' ? parsed.deviceId.trim() : '';
+          if (!deviceId) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'missing_device_id' }));
+            return;
           }
+          const wasConnected = manager.sessions.has(deviceId);
+          manager.disconnectDevice(deviceId, 4403, 'Device revoked by user');
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
+          res.end(JSON.stringify({ ok: true, revoked: true, disconnected: wasConnected }));
         } catch {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'invalid_json' }));

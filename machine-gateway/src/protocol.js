@@ -11,6 +11,11 @@ const MACHINE_CAPABILITIES = [
   'workspace.read',
   'workspace.open',
   'workspace.launchScript',
+  'workspace.register',
+  'workspace.scan',
+  'workspace.pickFolder',
+  'workspace.readTopicFiles',
+  'workspace.writeContext',
   'application.launch',
 ];
 
@@ -72,13 +77,14 @@ function validateCommandRequest(body) {
   if (body.payload !== undefined && (typeof body.payload !== 'object' || body.payload === null || Array.isArray(body.payload))) {
     return { ok: false, error: 'Payload must be a JSON object' };
   }
+  const maxTimeout = body.action === 'workspace.pickFolder' ? 60000 : 30000;
   return {
     ok: true,
     value: {
       deviceId: body.deviceId.trim(),
       action: body.action,
       payload: body.payload || {},
-      timeoutMs: Math.min(Math.max(Number(body.timeoutMs) || 12000, 1000), 30000),
+      timeoutMs: Math.min(Math.max(Number(body.timeoutMs) || 12000, 1000), maxTimeout),
     },
   };
 }

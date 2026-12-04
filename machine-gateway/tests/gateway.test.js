@@ -132,7 +132,17 @@ test('Gateway rejects invalid Ed25519 signature and unknown/revoked devices', as
 
 test('Gateway routes correlated commands and enforces capability allowlists', async () => {
   const { publicKey, privateKey } = generateEd25519Pair();
-  const devices = new Map([['dev-1', { id: 'dev-1', publicKey, revokedAt: null }]]);
+  const devices = new Map([
+    [
+      'dev-1',
+      {
+        id: 'dev-1',
+        publicKey,
+        revokedAt: null,
+        capabilities: ['machine.snapshot', 'ports.list'],
+      },
+    ],
+  ]);
   const { gw, port } = await startTestGateway(devices);
   try {
     const ws = await connectCompanion(port, {
@@ -171,7 +181,9 @@ test('Gateway routes correlated commands and enforces capability allowlists', as
 
 test('Gateway returns 503 for offline device and kicks revoked devices immediately', async () => {
   const { publicKey, privateKey } = generateEd25519Pair();
-  const devices = new Map([['dev-1', { id: 'dev-1', publicKey, revokedAt: null }]]);
+  const devices = new Map([
+    ['dev-1', { id: 'dev-1', publicKey, revokedAt: null, capabilities: ['machine.snapshot', 'ports.list'] }],
+  ]);
   const { gw, port } = await startTestGateway(devices);
   try {
     const offlineCmd = await httpJson(port, '/internal/command', {
@@ -201,7 +213,9 @@ test('Gateway returns 503 for offline device and kicks revoked devices immediate
 
 test('Gateway replaces duplicate connection cleanly for same deviceId', async () => {
   const { publicKey, privateKey } = generateEd25519Pair();
-  const devices = new Map([['dev-1', { id: 'dev-1', publicKey, revokedAt: null }]]);
+  const devices = new Map([
+    ['dev-1', { id: 'dev-1', publicKey, revokedAt: null, capabilities: ['machine.snapshot', 'ports.list'] }],
+  ]);
   const { gw, port } = await startTestGateway(devices);
   try {
     const ws1 = await connectCompanion(port, { deviceId: 'dev-1', privateKey });
@@ -226,7 +240,9 @@ test('Gateway replaces duplicate connection cleanly for same deviceId', async ()
 
 test('Gateway returns 504 on command timeout when companion does not reply', async () => {
   const { publicKey, privateKey } = generateEd25519Pair();
-  const devices = new Map([['dev-1', { id: 'dev-1', publicKey, revokedAt: null }]]);
+  const devices = new Map([
+    ['dev-1', { id: 'dev-1', publicKey, revokedAt: null, capabilities: ['machine.snapshot', 'ports.list'] }],
+  ]);
   const { gw, port } = await startTestGateway(devices);
   try {
     const ws = await connectCompanion(port, { deviceId: 'dev-1', privateKey });
@@ -245,7 +261,9 @@ test('Gateway returns 504 on command timeout when companion does not reply', asy
 
 test('Gateway shutdown cleanly rejects in-flight pending commands', async () => {
   const { publicKey, privateKey } = generateEd25519Pair();
-  const devices = new Map([['dev-1', { id: 'dev-1', publicKey, revokedAt: null }]]);
+  const devices = new Map([
+    ['dev-1', { id: 'dev-1', publicKey, revokedAt: null, capabilities: ['machine.snapshot', 'ports.list'] }],
+  ]);
   const { gw, port } = await startTestGateway(devices);
   const ws = await connectCompanion(port, { deviceId: 'dev-1', privateKey });
   const pending = gw.manager.sendCommand({
@@ -258,4 +276,151 @@ test('Gateway shutdown cleanly rejects in-flight pending commands', async () => 
   await gw.close();
   await assertion;
   ws.close();
+});
+
+test('Gateway routes new v2 workspace capabilities and rejects unknown device', async () => {
+  const { publicKey, privateKey } = generateEd25519Pair();
+  const newCaps = [
+    'workspace.register',
+    'workspace.scan',
+    'workspace.pickFolder',
+    'workspace.readTopicFiles',
+    'workspace.writeContext',
+  ];
+  const devices = new Map([['dev-1', { id: 'dev-1', publicKey, revokedAt: null, capabilities: newCaps }]]);
+  const { gw, port } = await startTestGateway(devices);
+  try {
+    const ws = await connectCompanion(port, {
+      deviceId: 'dev-1',
+      privateKey,
+      capabilities: newCaps,
+      onCommand: (msg) => ({ action: msg.action, ok: true }),
+    });
+
+    for (const action of newCaps) {
+      const res = await httpJson(port, '/internal/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+        body: { deviceId: 'dev-1', action, payload: {} },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.result.action, action);
+    }
+
+    const wrongDevice = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-unknown', action: 'workspace.scan', payload: {} },
+    });
+    assert.equal(wrongDevice.status, 503);
+    ws.close();
+  } finally {
+    await gw.close();
+  }
+});
+
+test('Gateway rejects client capability escalation and fails closed on missing capabilities or post-connect revocation', async () => {
+  const { publicKey, privateKey } = generateEd25519Pair();
+  const devices = new Map([
+    ['dev-restricted', { id: 'dev-restricted', publicKey, revokedAt: null, capabilities: ['machine.snapshot'] }],
+    ['dev-nocaps', { id: 'dev-nocaps', publicKey, revokedAt: null }],
+  ]);
+
+  let simulateVerifyOutage = false;
+  let dispatchedCount = 0;
+  const gw = createGatewayServer({
+    verifyDevice: async (id) => {
+      if (simulateVerifyOutage) throw new Error('DB verification unreachable');
+      return devices.get(id) || null;
+    },
+    onDevicePresenceChange: async () => {},
+  });
+  await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
+  const port = gw.server.address().port;
+
+  try {
+    // 1. Client claims dangerous capabilities in auth.response even though server only authorizes machine.snapshot
+    const wsRestricted = await connectCompanion(port, {
+      deviceId: 'dev-restricted',
+      privateKey,
+      capabilities: ['machine.snapshot', 'processes.stop', 'workspace.writeContext', 'application.launch'],
+      onCommand: () => {
+        dispatchedCount += 1;
+        return { ok: true };
+      },
+    });
+
+    const allowedRes = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-restricted', action: 'machine.snapshot', payload: {} },
+    });
+    assert.equal(allowedRes.status, 200);
+    assert.equal(dispatchedCount, 1);
+
+    const escalatedStop = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-restricted', action: 'processes.stop', payload: { pid: 123, port: 3000, confirmed: true } },
+    });
+    assert.equal(escalatedStop.status, 403);
+    assert.equal(escalatedStop.body.code, 'capability_denied');
+    assert.equal(dispatchedCount, 1);
+
+    const escalatedWrite = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-restricted', action: 'workspace.writeContext', payload: {} },
+    });
+    assert.equal(escalatedWrite.status, 403);
+    assert.equal(dispatchedCount, 1);
+
+    // 2. Fail-closed when verification backend fails transiently
+    simulateVerifyOutage = true;
+    const outageRes = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-restricted', action: 'machine.snapshot', payload: {} },
+    });
+    assert.equal(outageRes.status, 503);
+    assert.equal(outageRes.body.code, 'verification_unavailable');
+    assert.equal(dispatchedCount, 1);
+    simulateVerifyOutage = false;
+
+    // 3. Fail-closed if device is revoked in DB even without /internal/revoke
+    devices.get('dev-restricted').revokedAt = new Date().toISOString();
+    const revokedCmd = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-restricted', action: 'machine.snapshot', payload: {} },
+    });
+    assert.equal(revokedCmd.status, 403);
+    assert.equal(revokedCmd.body.code, 'device_revoked');
+    assert.equal(dispatchedCount, 1);
+    wsRestricted.close();
+
+    // 4. Device missing capabilities array fails closed (gets zero capabilities)
+    const wsNoCaps = await connectCompanion(port, {
+      deviceId: 'dev-nocaps',
+      privateKey,
+      capabilities: ['machine.snapshot'],
+    });
+    const noCapsRes = await httpJson(port, '/internal/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: { deviceId: 'dev-nocaps', action: 'machine.snapshot', payload: {} },
+    });
+    assert.equal(noCapsRes.status, 403);
+    wsNoCaps.close();
+
+    // 5. /internal/revoke validates deviceId
+    const badRevoke = await httpJson(port, '/internal/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-gateway-secret': SECRET },
+      body: {},
+    });
+    assert.equal(badRevoke.status, 400);
+  } finally {
+    await gw.close();
+  }
 });

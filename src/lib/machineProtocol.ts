@@ -9,6 +9,11 @@ export const MACHINE_CAPABILITIES = [
   "workspace.read",
   "workspace.open",
   "workspace.launchScript",
+  "workspace.register",
+  "workspace.scan",
+  "workspace.pickFolder",
+  "workspace.readTopicFiles",
+  "workspace.writeContext",
   "application.launch",
 ] as const;
 

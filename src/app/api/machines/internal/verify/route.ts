@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyGatewayInternalSecret } from "@/lib/gatewayClient";
+import { filterAuthorizedCapabilities } from "@/lib/machineAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -30,5 +31,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
-  return NextResponse.json(machine);
+  return NextResponse.json({
+    ...machine,
+    capabilities: filterAuthorizedCapabilities(machine.capabilities),
+  });
 }

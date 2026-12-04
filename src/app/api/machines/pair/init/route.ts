@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/ratelimit";
+import { validateEd25519PublicKeyPem } from "@/lib/machineAuth";
 
 export async function POST(request: Request) {
   try {
@@ -14,8 +15,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { publicKey, hostname, platform, displayName } = body || {};
 
-    if (typeof publicKey !== "string" || !publicKey.includes("BEGIN PUBLIC KEY")) {
-      return NextResponse.json({ error: "Valid Ed25519 publicKey PEM is required" }, { status: 400 });
+    const keyValidation = validateEd25519PublicKeyPem(publicKey);
+    if (!keyValidation.ok) {
+      return NextResponse.json({ error: keyValidation.error }, { status: 400 });
     }
 
     const codeSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
@@ -27,7 +29,7 @@ export async function POST(request: Request) {
       data: {
         code,
         pollSecret,
-        publicKey,
+        publicKey: keyValidation.publicKey,
         hostname: typeof hostname === "string" ? hostname.slice(0, 64) : "unknown",
         platform: typeof platform === "string" ? platform.slice(0, 32) : "win32",
         displayName: typeof displayName === "string" ? displayName.slice(0, 64) : hostname || "My Computer",

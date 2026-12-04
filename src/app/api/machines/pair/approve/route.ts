@@ -10,7 +10,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const { allowed } = checkRateLimit(`pair-approve:${session.user.id}`, 10, 60_000);
+  const userId = session.user.id;
+  const { allowed } = checkRateLimit(`pair-approve:${userId}`, 10, 60_000);
   if (!allowed) {
     return NextResponse.json({ error: "Too many approval attempts. Please wait." }, { status: 429 });
   }
@@ -21,85 +22,93 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Pairing code is required" }, { status: 400 });
     }
 
-    const token = await prisma.machinePairingToken.findUnique({
-      where: { code: code.trim().toUpperCase() },
-    });
+    const normalizedCode = code.trim().toUpperCase();
+    const result = await prisma.$transaction(async (tx) => {
+      const token = await tx.machinePairingToken.findUnique({
+        where: { code: normalizedCode },
+      });
 
-    if (!token) {
-      return NextResponse.json({ error: "Invalid pairing code" }, { status: 404 });
-    }
-    if (token.expiresAt < new Date()) {
-      return NextResponse.json({ error: "Pairing code expired", code: "expired" }, { status: 410 });
-    }
-    if (token.approvedAt || token.consumedAt) {
-      return NextResponse.json({ error: "Pairing code already used", code: "already_used" }, { status: 409 });
-    }
+      if (!token) {
+        return { status: 404 as const, body: { error: "Invalid pairing code" } };
+      }
+      if (token.expiresAt < new Date()) {
+        return { status: 410 as const, body: { error: "Pairing code expired", code: "expired" } };
+      }
+      if (token.approvedAt || token.consumedAt) {
+        return { status: 409 as const, body: { error: "Pairing code already used", code: "already_used" } };
+      }
 
-    const claimed = await prisma.machinePairingToken.updateMany({
-      where: {
-        id: token.id,
-        approvedAt: null,
-        consumedAt: null,
-      },
-      data: {
-        ownerUserId: session.user.id,
-        approvedAt: new Date(),
-      },
-    });
-    if (claimed.count !== 1) {
-      return NextResponse.json({ error: "Pairing code already used", code: "already_used" }, { status: 409 });
-    }
+      const claimed = await tx.machinePairingToken.updateMany({
+        where: {
+          id: token.id,
+          approvedAt: null,
+          consumedAt: null,
+        },
+        data: {
+          ownerUserId: userId,
+          approvedAt: new Date(),
+        },
+      });
+      if (claimed.count !== 1) {
+        return { status: 409 as const, body: { error: "Pairing code already used", code: "already_used" } };
+      }
 
-    const desiredName =
-      (typeof displayName === "string" && displayName.trim()) || token.displayName;
+      const desiredName =
+        (typeof displayName === "string" && displayName.trim()) || token.displayName;
 
-    // Re-pair cleanly if the same user already has a non-revoked machine with this publicKey
-    const existing = await prisma.machine.findFirst({
-      where: {
-        ownerUserId: session.user.id,
-        publicKey: token.publicKey,
-        revokedAt: null,
-      },
-    });
+      // Re-pair cleanly if the same user already has a non-revoked machine with this publicKey
+      const existing = await tx.machine.findFirst({
+        where: {
+          ownerUserId: userId,
+          publicKey: token.publicKey,
+          revokedAt: null,
+        },
+      });
 
-    const machine = existing
-      ? await prisma.machine.update({
-          where: { id: existing.id },
-          data: {
-            displayName: desiredName,
-            hostname: token.hostname,
-            platform: token.platform,
-            lastSeenAt: new Date(),
+      const machine = existing
+        ? await tx.machine.update({
+            where: { id: existing.id },
+            data: {
+              displayName: desiredName,
+              hostname: token.hostname,
+              platform: token.platform,
+              lastSeenAt: new Date(),
+            },
+          })
+        : await tx.machine.create({
+            data: {
+              ownerUserId: userId,
+              displayName: desiredName,
+              platform: token.platform,
+              hostname: token.hostname,
+              publicKey: token.publicKey,
+              capabilities: [...MACHINE_CAPABILITIES],
+              lastSeenAt: new Date(),
+            },
+          });
+
+      await tx.machinePairingToken.update({
+        where: { id: token.id },
+        data: {
+          machineId: machine.id,
+        },
+      });
+
+      return {
+        status: 200 as const,
+        body: {
+          success: true,
+          machine: {
+            id: machine.id,
+            displayName: machine.displayName,
+            hostname: machine.hostname,
+            platform: machine.platform,
           },
-        })
-      : await prisma.machine.create({
-          data: {
-            ownerUserId: session.user.id,
-            displayName: desiredName,
-            platform: token.platform,
-            hostname: token.hostname,
-            publicKey: token.publicKey,
-            capabilities: [...MACHINE_CAPABILITIES],
-            lastSeenAt: new Date(),
-          },
-        });
-
-    await prisma.machinePairingToken.update({
-      where: { id: token.id },
-      data: {
-        machineId: machine.id,
-      },
+        },
+      };
     });
 
-    return NextResponse.json({
-      success: true,
-      machine: {
-        id: machine.id,
-        displayName: machine.displayName,
-        hostname: machine.hostname,
-        platform: machine.platform,
-      },
-    });
+    return NextResponse.json(result.body, { status: result.status });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to approve pairing";
     return NextResponse.json({ error: message }, { status: 500 });

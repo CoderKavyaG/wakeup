@@ -24,12 +24,36 @@ export async function POST(
     data: { revokedAt: new Date() },
   });
 
-  // Immediately kick active session from Gateway
-  await gatewayFetch("/internal/revoke", {
-    method: "POST",
-    body: { deviceId: machine.id },
-    timeoutMs: 3000,
-  }).catch(() => {});
+  // Fail closed if active Gateway disconnect cannot be confirmed
+  try {
+    const gw = await gatewayFetch("/internal/revoke", {
+      method: "POST",
+      body: { deviceId: machine.id },
+      timeoutMs: 3000,
+    });
+    if (!gw.ok) {
+      return NextResponse.json(
+        {
+          error: "Machine marked revoked in registry, but Gateway failed to acknowledge disconnect.",
+          code: "gateway_revoke_failed",
+          revoked: true,
+          gatewayDisconnected: false,
+        },
+        { status: 502 }
+      );
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gateway revoke notification failed";
+    return NextResponse.json(
+      {
+        error: `Machine marked revoked in registry, but Gateway disconnect failed: ${message}`,
+        code: "gateway_revoke_failed",
+        revoked: true,
+        gatewayDisconnected: false,
+      },
+      { status: 502 }
+    );
+  }
 
-  return NextResponse.json({ success: true, id: machine.id });
+  return NextResponse.json({ success: true, id: machine.id, gatewayDisconnected: true });
 }
