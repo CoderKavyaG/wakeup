@@ -1,29 +1,28 @@
-import React from "react";
-import { GrainOverlay } from "@/components/ui/textures/GrainOverlay";
-import { ScanlineBg } from "@/components/ui/textures/ScanlineBg";
-import { MarketingNav } from "@/components/layout/MarketingNav";
-import { MarketingHero } from "@/components/layout/MarketingHero";
-import { LandingBento } from "@/components/layout/LandingBento";
-import { LandingFlowAndSecurity } from "@/components/layout/LandingFlowAndSecurity";
-import { SeeItInAction } from "@/components/layout/SeeItInAction";
-import { FAQSection } from "@/components/layout/FAQSection";
-import { MarketingFooter } from "@/components/layout/MarketingFooter";
+import { MarketingHeader } from "@/components/marketing/MarketingHeader";
+import { OpticalPrismHero } from "@/components/marketing/OpticalPrismHero";
+import { WorkspaceShowcase } from "@/components/marketing/WorkspaceShowcase";
+import { MachineArchitectureSection } from "@/components/marketing/MachineArchitectureSection";
+import { AiControlSection } from "@/components/marketing/AiControlSection";
+import {
+  ClosingCtaSection,
+  MarketingFooter,
+} from "@/components/marketing/ClosingAndFooter";
 
 export default function MarketingPage() {
   return (
-    <main className="light-landing relative min-h-screen w-full bg-background text-foreground overflow-x-hidden">
-      {/* Background Visual Texture Primitives (Rendered once at page root) */}
-      <ScanlineBg />
-      <GrainOverlay />
-
-      {/* Page Sections */}
-      <MarketingNav />
-      <MarketingHero />
-      <LandingBento />
-      <LandingFlowAndSecurity />
-      <SeeItInAction />
-      <FAQSection />
+    <div
+      style={{ fontFamily: "var(--font-body)" }}
+      className="min-h-screen w-full overflow-x-clip bg-[#F4F1EA] text-[#171916] selection:bg-[#62D9B2]/35"
+    >
+      <MarketingHeader />
+      <main>
+        <OpticalPrismHero />
+        <WorkspaceShowcase />
+        <MachineArchitectureSection />
+        <AiControlSection />
+        <ClosingCtaSection />
+      </main>
       <MarketingFooter />
-    </main>
+    </div>
   );
 }

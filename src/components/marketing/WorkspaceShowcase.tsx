@@ -1,0 +1,465 @@
+"use client";
+
+import React, { useState } from "react";
+import { Check, Circle, Folder, GitBranch, Lightbulb, Search } from "lucide-react";
+
+type ModeView = "projects" | "cockpit";
+
+interface ItemTask {
+  id: string;
+  title: string;
+  dueLabel?: string;
+  kind: "task" | "note";
+  done: boolean;
+}
+
+interface WorkspaceProject {
+  id: string;
+  name: string;
+  phase: string;
+  origin: "github" | "local" | "manual";
+  originLabel: string;
+  summary: string;
+  ideas: string[];
+  tasks: ItemTask[];
+}
+
+const SAMPLE_WORKSPACES: WorkspaceProject[] = [
+  {
+    id: "core",
+    name: "Wakeup Core",
+    phase: "In Development",
+    origin: "github",
+    originLabel: "Linked repository",
+    summary:
+      "Main workspace uniting Projects OS, Focus task triage, and keyboard Cockpit navigation.",
+    ideas: [
+      "Surface linked tasks and notes immediately when switching active projects",
+      "Keep ordinary task capture deterministic with zero external AI dependency",
+    ],
+    tasks: [
+      { id: "a", title: "Verify post-auth onboarding state persistence", kind: "task", done: true },
+      { id: "b", title: "Confirm No-AI fallback works without provider keys", kind: "task", dueLabel: "Today", done: false },
+    ],
+  },
+  {
+    id: "companion",
+    name: "Windows Companion",
+    phase: "Active",
+    origin: "local",
+    originLabel: "Paired workstation",
+    summary:
+      "Background Windows agent communicating scoped workspace, port, and process state over Machine Gateway.",
+    ideas: [
+      "Keep fallback reconnect clean whenever gateway relay sessions refresh",
+    ],
+    tasks: [
+      { id: "c", title: "Verify confirmation dialog before process stop", kind: "task", done: false },
+      { id: "d", title: "Review Ed25519 challenge-response pairing approval", kind: "task", done: false },
+    ],
+  },
+  {
+    id: "roadmap",
+    name: "Release Notes",
+    phase: "Sketching",
+    origin: "manual",
+    originLabel: "Manual workspace",
+    summary:
+      "Planning project created straight inside Wakeup without requiring a remote repository.",
+    ideas: [
+      "Keep manual projects first-class alongside Git-backed workspaces",
+    ],
+    tasks: [
+      { id: "e", title: "Review updated onboarding guide checklist", kind: "task", dueLabel: "Tomorrow", done: false },
+    ],
+  },
+];
+
+function classifyDeterministic(text: string): {
+  kind: "task" | "note";
+  cleanTitle: string;
+  dueLabel?: string;
+} {
+  const lower = text.toLowerCase().trim();
+  const verbs = [
+    "fix", "build", "add", "update", "deploy", "review", "finish", "create",
+    "write", "test", "check", "implement", "refactor", "debug", "verify", "setup",
+  ];
+  const isTask =
+    verbs.some((w) => lower.startsWith(w) || lower.includes(` ${w} `)) ||
+    lower.includes("today") ||
+    lower.includes("tomorrow");
+
+  let dueLabel: string | undefined;
+  let stripped = text.trim();
+  if (/\btoday\b/i.test(stripped)) {
+    dueLabel = "Today";
+    stripped = stripped.replace(/\btoday\b/gi, "").replace(/\s{2,}/g, " ").trim();
+  } else if (/\btomorrow\b/i.test(stripped)) {
+    dueLabel = "Tomorrow";
+    stripped = stripped.replace(/\btomorrow\b/gi, "").replace(/\s{2,}/g, " ").trim();
+  }
+
+  return { kind: isTask ? "task" : "note", cleanTitle: stripped || text.trim(), dueLabel };
+}
+
+export function WorkspaceShowcase() {
+  const [projects, setProjects] = useState<WorkspaceProject[]>(SAMPLE_WORKSPACES);
+  const [activeId, setActiveId] = useState<string>(SAMPLE_WORKSPACES[0].id);
+  const [modeView, setModeView] = useState<ModeView>("projects");
+  const [draft, setDraft] = useState("");
+  const [cockpitFilter, setCockpitFilter] = useState("");
+  const [selectedCmd, setSelectedCmd] = useState("context");
+
+  const activeProject = projects.find((p) => p.id === activeId) ?? projects[0];
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = draft.trim();
+    if (!raw) return;
+    const { kind, cleanTitle, dueLabel } = classifyDeterministic(raw);
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id !== activeProject.id
+          ? p
+          : {
+              ...p,
+              tasks: [
+                { id: `d-${Date.now()}`, title: cleanTitle, dueLabel, kind, done: false },
+                ...p.tasks,
+              ],
+            }
+      )
+    );
+    setDraft("");
+  };
+
+  const toggleItem = (id: string) => {
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id !== activeProject.id
+          ? p
+          : { ...p, tasks: p.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) }
+      )
+    );
+  };
+
+  const commands = [
+    {
+      id: "context",
+      label: `Open context — ${activeProject.name}`,
+      area: "Projects OS",
+      detail: `${activeProject.summary} ${
+        activeProject.tasks.filter((t) => !t.done).length
+      } open items and ${activeProject.ideas.length} notes active.`,
+    },
+    {
+      id: "capture",
+      label: "Capture task deterministically",
+      area: "Focus",
+      detail:
+        "Parses action verbs, notes, and dates like today or tomorrow locally—requiring zero external AI calls.",
+    },
+    {
+      id: "machine",
+      label: "Inspect paired workstation state",
+      area: "Machine Control",
+      detail:
+        "Inspect workspace directories, active local ports, and registered scripts via Machine Gateway.",
+    },
+    {
+      id: "switch",
+      label: "Switch product workspace",
+      area: "Navigation",
+      detail:
+        "Move between repositories and manual projects without losing the tasks or notes tied to each one.",
+    },
+  ].filter(
+    (c) =>
+      !cockpitFilter.trim() ||
+      c.label.toLowerCase().includes(cockpitFilter.toLowerCase()) ||
+      c.area.toLowerCase().includes(cockpitFilter.toLowerCase())
+  );
+
+  const currentCommand = commands.find((c) => c.id === selectedCmd) ?? commands[0];
+
+  return (
+    <section id="workspace" className="scroll-mt-16 w-full border-b border-[#171916]/10 bg-[#F7F5EE]">
+      <div className="mx-auto max-w-[1320px] border-x border-[#171916]/8">
+        {/* Top Architectural Header Strip — Zero Card Bloat */}
+        <div className="flex flex-col justify-between gap-8 px-5 py-16 sm:px-8 lg:flex-row lg:items-end lg:px-12 lg:py-20">
+          <div className="max-w-2xl">
+            <h2 className="font-[family-name:var(--font-display)] text-[clamp(2rem,3.9vw,3.25rem)] font-medium leading-[1.06] tracking-[-0.032em] text-[#171916]">
+              One surface for projects, focus capture and Cockpit.
+            </h2>
+            <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-[#4C4F4A]">
+              Keep project context, ordinary task capture, and keyboard navigation aligned—before any external AI is even enabled.
+            </p>
+          </div>
+
+          {/* Clean Underline View Switch (No Pill Tabs) */}
+          <div className="flex items-center gap-7 border-b border-[#171916]/14">
+            <button
+              type="button"
+              onClick={() => setModeView("projects")}
+              className={`-mb-px border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${
+                modeView === "projects"
+                  ? "border-[#126B56] text-[#171916]"
+                  : "border-transparent text-[#6A6E67] hover:text-[#171916]"
+              }`}
+            >
+              Projects &amp; Focus
+            </button>
+            <button
+              type="button"
+              onClick={() => setModeView("cockpit")}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${
+                modeView === "cockpit"
+                  ? "border-[#126B56] text-[#171916]"
+                  : "border-transparent text-[#6A6E67] hover:text-[#171916]"
+              }`}
+            >
+              <span>Cockpit</span>
+              <kbd className="font-mono text-xs text-[#5A5D57]">⌘K</kbd>
+            </button>
+          </div>
+        </div>
+
+        {/* Edge-to-Edge Dark Wakeup Product Canvas (Authentic #090A0C OS Surface) */}
+        <div className="border-t border-[#171916]/15 bg-[#090A0C] text-[#F4F4F5]">
+          <div className="grid grid-cols-1 lg:grid-cols-12">
+            {/* Project Index Rail */}
+            <aside
+              aria-label="Workspaces"
+              className="border-b border-white/10 bg-[#0C0D10] lg:col-span-4 lg:border-b-0 lg:border-r"
+            >
+              <div className="border-b border-white/[0.07] px-6 py-4 text-xs font-medium text-white/65">
+                Workspaces
+              </div>
+              <div className="divide-y divide-white/[0.06]" role="tablist">
+                {projects.map((p) => {
+                  const isActive = p.id === activeProject.id;
+                  const openCount = p.tasks.filter((t) => !t.done).length;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        setActiveId(p.id);
+                        setModeView("projects");
+                      }}
+                      className={`flex w-full items-start justify-between gap-4 px-6 py-5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62D9B2] focus-visible:ring-inset ${
+                        isActive ? "bg-white/[0.04]" : "hover:bg-white/[0.02]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2.5 text-[15px] font-medium text-white">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              isActive ? "bg-[#62D9B2]" : "bg-white/35"
+                            }`}
+                          />
+                          <span>{p.name}</span>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2 pl-4.5 text-xs text-white/60">
+                          {p.origin === "github" ? (
+                            <GitBranch className="h-3 w-3" />
+                          ) : (
+                            <Folder className="h-3 w-3" />
+                          )}
+                          <span>
+                            {p.originLabel} · {p.phase}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-xs text-white/60">{openCount} open</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+
+            {/* Main Interactive Plane */}
+            <div className="p-6 sm:p-10 lg:col-span-8">
+              {modeView === "projects" ? (
+                <div className="space-y-8">
+                  <div>
+                    <div className="flex flex-wrap items-baseline justify-between gap-3">
+                      <h3 className="font-[family-name:var(--font-display)] text-2xl font-medium tracking-tight text-white">
+                        {activeProject.name}
+                      </h3>
+                      <span className="text-xs font-medium text-[#62D9B2]">
+                        {activeProject.phase}
+                      </span>
+                    </div>
+                    <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/60">
+                      {activeProject.summary}
+                    </p>
+                  </div>
+
+                  {/* Inline Hairline Focus Capture — Zero Box Borders */}
+                  <div className="border-t border-white/10 pt-6">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="focus-workbench-input"
+                        className="text-xs font-medium text-white/75"
+                      >
+                        Capture a task or note into {activeProject.name}
+                      </label>
+                      <span className="text-xs text-[#62D9B2]/85">
+                        Deterministic parser · No API key required
+                      </span>
+                    </div>
+
+                    <form
+                      onSubmit={handleAdd}
+                      className="flex items-center gap-3 border-b border-white/20 pb-2 focus-within:border-[#62D9B2]"
+                    >
+                      <input
+                        id="focus-workbench-input"
+                        type="text"
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder="Add task… (e.g. Test auth tomorrow)"
+                        className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-white placeholder:text-white/50 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="shrink-0 whitespace-nowrap rounded-sm px-2 py-1 text-sm font-medium text-[#62D9B2] transition-opacity hover:opacity-80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62D9B2]"
+                      >
+                        Add →
+                      </button>
+                    </form>
+
+                    <div className="mt-3.5 flex flex-wrap gap-2 text-xs text-white/70">
+                      {[
+                        "Fix build warning today",
+                        "Idea: keyboard navigation in Cockpit",
+                        "Test companion handshake tomorrow",
+                      ].map((sample) => (
+                        <button
+                          key={sample}
+                          type="button"
+                          onClick={() => setDraft(sample)}
+                          className="min-h-[34px] rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-left transition-colors hover:border-[#62D9B2]/50 hover:text-white cursor-pointer"
+                        >
+                          {sample}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Two Flush Ledger Columns */}
+                  <div className="grid grid-cols-1 gap-8 border-t border-white/10 pt-6 sm:grid-cols-2">
+                    <div>
+                      <div className="mb-3 text-xs font-medium text-white/60">
+                        Focus tasks &amp; notes
+                      </div>
+                      <ul className="divide-y divide-white/[0.07]">
+                        {activeProject.tasks.slice(0, 4).map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => toggleItem(item.id)}
+                              className="flex w-full items-start justify-between gap-3 py-3 text-left text-sm transition-colors hover:text-[#62D9B2] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62D9B2] focus-visible:ring-inset rounded-sm"
+                            >
+                              <span className="flex items-start gap-2.5">
+                                {item.done ? (
+                                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#62D9B2]" />
+                                ) : (
+                                  <Circle className="mt-0.5 h-4 w-4 shrink-0 text-white/45" />
+                                )}
+                                <span className={item.done ? "line-through text-white/55" : "text-white/90"}>
+                                  {item.title}
+                                </span>
+                              </span>
+                              {item.dueLabel && (
+                                <span className="shrink-0 font-mono text-[11px] text-[#62D9B2]">
+                                  {item.dueLabel}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div>
+                      <div className="mb-3 text-xs font-medium text-white/60">
+                        Captured project context
+                      </div>
+                      <ul className="divide-y divide-white/[0.07]">
+                        {activeProject.ideas.map((idea, idx) => (
+                          <li
+                            key={idx}
+                            className="flex items-start gap-2.5 py-3 text-sm text-white/70"
+                          >
+                            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#62D9B2]" />
+                            <span>{idea}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* Inline Cockpit Palette */
+                <div className="space-y-6">
+                  <div className="flex items-center gap-3 border-b border-white/20 pb-3 focus-within:border-[#62D9B2]">
+                    <Search className="h-4 w-4 text-white/60" />
+                    <input
+                      type="text"
+                      value={cockpitFilter}
+                      onChange={(e) => setCockpitFilter(e.target.value)}
+                      placeholder="Filter Cockpit commands…"
+                      aria-label="Filter Cockpit commands"
+                      className="flex-1 bg-transparent text-sm text-white placeholder:text-white/50 focus:outline-none"
+                    />
+                    <kbd className="font-mono text-xs text-white/60">⌘K</kbd>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
+                    <div className="divide-y divide-white/[0.06]">
+                      {commands.map((cmd) => {
+                        const isSel = currentCommand?.id === cmd.id;
+                        return (
+                          <button
+                            key={cmd.id}
+                            type="button"
+                            onClick={() => setSelectedCmd(cmd.id)}
+                            className={`flex w-full items-center justify-between gap-3 py-3.5 text-left text-sm transition-colors cursor-pointer ${
+                              isSel ? "text-white font-medium" : "text-white/55 hover:text-white"
+                            }`}
+                          >
+                            <span>{cmd.label}</span>
+                            <span className="text-xs text-[#62D9B2]">{cmd.area}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {currentCommand && (
+                      <div className="border-t border-white/10 pt-4 sm:border-t-0 sm:border-l sm:pl-8 sm:pt-0">
+                        <div className="text-xs font-medium text-[#62D9B2]">
+                          {currentCommand.area}
+                        </div>
+                        <h4 className="mt-2 font-[family-name:var(--font-display)] text-xl font-medium text-white">
+                          {currentCommand.label}
+                        </h4>
+                        <p className="mt-3 text-sm leading-relaxed text-white/65">
+                          {currentCommand.detail}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
