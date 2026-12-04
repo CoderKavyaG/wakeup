@@ -18,29 +18,36 @@ function createPrismaRedeemStore(): TelegramLinkStore {
   return {
     async invalidateUserTokens() {},
     async insertToken() {},
-    async consumeTokenAtomically({ tokenHash, now }) {
-      const existing = await prisma.telegramLinkToken.findUnique({
-        where: { tokenHash },
-        select: { id: true, userId: true },
-      });
-      if (!existing) return null;
+    async redeemAtomically({ tokenHash, chatId, now }) {
+      return prisma.$transaction(async (tx) => {
+        const existing = await tx.telegramLinkToken.findUnique({
+          where: { tokenHash },
+          select: { id: true, userId: true },
+        });
+        if (!existing) return null;
 
-      const updated = await prisma.telegramLinkToken.updateMany({
-        where: {
-          id: existing.id,
-          consumedAt: null,
-          expiresAt: { gt: now },
-        },
-        data: { consumedAt: now },
-      });
-      if (updated.count !== 1) return null;
-      return { userId: existing.userId };
-    },
-    async upsertTelegramLink({ userId, chatId }) {
-      await prisma.telegramLink.upsert({
-        where: { userId },
-        update: { chatId },
-        create: { chatId, userId },
+        const updated = await tx.telegramLinkToken.updateMany({
+          where: {
+            id: existing.id,
+            consumedAt: null,
+            expiresAt: { gt: now },
+          },
+          data: { consumedAt: now },
+        });
+        if (updated.count !== 1) return null;
+
+        // Reassign chatId cleanly if previously linked to another account
+        await tx.telegramLink.deleteMany({
+          where: { chatId, NOT: { userId: existing.userId } },
+        });
+
+        await tx.telegramLink.upsert({
+          where: { userId: existing.userId },
+          update: { chatId },
+          create: { chatId, userId: existing.userId },
+        });
+
+        return { userId: existing.userId };
       });
     },
   };
@@ -78,7 +85,9 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const message = body.message;
-    if (!message?.text) return Response.json({ ok: true });
+    if (!message?.text || message?.chat?.id === undefined || message?.chat?.id === null) {
+      return Response.json({ ok: true });
+    }
 
     const chatId = message.chat.id;
     const text = message.text.trim();

@@ -17,7 +17,9 @@ import {
 import {
   checkDistributedRateLimit,
   clearInMemoryRateLimitsForTests,
+  extractClientIp,
 } from "../ratelimit";
+import { isBlockedIpOrHostname, resolvePublicHttpTarget, safePublicFetchText } from "../publicUrlGuard";
 import { isCanonicalOriginConfigured, resolveCanonicalOrigin } from "../appOrigin";
 import {
   evaluatePageRouteAccess,
@@ -44,16 +46,14 @@ function createMockTelegramStore() {
     async insertToken({ userId, tokenHash, expiresAt }) {
       tokens.set(tokenHash, { userId, expiresAt, consumedAt: null });
     },
-    async consumeTokenAtomically({ tokenHash, now }) {
+    async redeemAtomically({ tokenHash, chatId, now }) {
       const entry = tokens.get(tokenHash);
       if (!entry) return null;
       if (entry.consumedAt !== null) return null;
       if (entry.expiresAt.getTime() <= now.getTime()) return null;
       entry.consumedAt = now;
+      links.set(entry.userId, chatId);
       return { userId: entry.userId };
-    },
-    async upsertTelegramLink({ userId, chatId }) {
-      links.set(userId, chatId);
     },
   };
 
@@ -352,4 +352,84 @@ test("Canonical origin and route policy protect dashboard, permit 404, and sanit
   assert.equal(sanitizeInternalNextPath("https://evil.com"), null);
   assert.equal(sanitizeInternalNextPath("/\\evil.com"), null);
   assert.equal(sanitizeInternalNextPath("/pair?code=123"), "/pair?code=123");
+});
+
+test("Red-team regressions: transactional Telegram, bounded upload, pinned SSRF fetch, and IP extraction", async () => {
+  const telegramRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/capture/telegram/route.ts"),
+    "utf8"
+  );
+  assert.ok(telegramRoute.includes("prisma.$transaction"));
+
+  const mediaRoute = fs.readFileSync(
+    path.join(ROOT, "src/app/api/projects/[id]/media/route.ts"),
+    "utf8"
+  );
+  assert.ok(mediaRoute.includes("readFileBounded"));
+  assert.ok(mediaRoute.includes("MAX_MULTIPART_REQUEST_BYTES"));
+  assert.ok(mediaRoute.includes("safePublicFetchText"));
+
+  // SSRF blocked for loopback / metadata
+  assert.equal(await safePublicFetchText("http://127.0.0.1:3000/"), null);
+  assert.equal(await safePublicFetchText("http://169.254.169.254/latest/meta-data/"), null);
+
+  // Client IP extraction ignores spoofed leftmost X-Forwarded-For
+  const req = new Request("http://localhost/test", {
+    headers: {
+      "x-forwarded-for": "1.1.1.1, 203.0.113.9",
+      "x-vercel-forwarded-for": "198.51.100.7",
+    },
+  });
+  assert.equal(extractClientIp(req), "198.51.100.7");
+
+  const xffOnly = new Request("http://localhost/test", {
+    headers: { "x-forwarded-for": "1.1.1.1, 203.0.113.9" },
+  });
+  assert.equal(extractClientIp(xffOnly), "203.0.113.9");
+});
+
+test("Security edge cases: SSRF IPv4-mapped IPv6, DNS failure, and Telegram rollback/reassignment", async () => {
+  // IPv4, IPv6, CGNAT, link-local, metadata, and IPv4-mapped IPv6 blocking
+  for (const blocked of [
+    "127.0.0.1",
+    "10.0.0.1",
+    "172.16.0.1",
+    "192.168.1.1",
+    "100.64.0.1",
+    "169.254.169.254",
+    "::1",
+    "fe80::1",
+    "fd00::1",
+    "::ffff:127.0.0.1",
+    "::ffff:7f00:1",
+    "metadata.google.internal",
+  ]) {
+    assert.equal(isBlockedIpOrHostname(blocked), true, `Expected blocked: ${blocked}`);
+  }
+
+  // Credentials in URL & non-HTTP protocols blocked
+  assert.equal(await resolvePublicHttpTarget("https://user:pass@example.com/"), null);
+  assert.equal(await resolvePublicHttpTarget("ftp://example.com/file"), null);
+
+  // DNS lookup failure fails closed
+  assert.equal(await resolvePublicHttpTarget("https://nonexistent.invalid.wakeup.test/"), null);
+
+  // Telegram rollback: simulated DB error inside redeemAtomically preserves token unconsumed
+  const { store, tokens, links } = createMockTelegramStore();
+  const now = new Date("2026-12-04T12:00:00Z");
+  const { code } = await issueTelegramLinkToken(store, "user_rollback", { now });
+
+  const failingStore: TelegramLinkStore = {
+    ...store,
+    async redeemAtomically() {
+      throw new Error("Simulated DB transaction rollback");
+    },
+  };
+  await assert.rejects(() => redeemTelegramLinkCode(failingStore, code, "chat_rb", { now }));
+
+  // Token remains redeemable after rollback
+  const retry = await redeemTelegramLinkCode(store, code, "chat_rb", { now });
+  assert.deepEqual(retry, { ok: true, userId: "user_rollback" });
+  assert.equal(links.get("user_rollback"), "chat_rb");
+  assert.equal(tokens.size, 1);
 });

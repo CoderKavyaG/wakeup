@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { resolvePublicHttpUrl } from "@/lib/publicUrlGuard";
+import { resolvePublicHttpUrl, safePublicFetchText } from "@/lib/publicUrlGuard";
 import {
+  MAX_MEDIA_UPLOAD_BYTES,
   resolveMediaStorageAdapter,
   StorageNotConfiguredError,
   validateAndBuildMediaObject,
@@ -10,25 +11,52 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const MAX_MULTIPART_REQUEST_BYTES = 25 * 1024 * 1024;
+
+async function readFileBounded(file: File, maxBytes: number): Promise<Uint8Array> {
+  if (file.size > maxBytes) {
+    throw new Error("File exceeds 5MB upload limit");
+  }
+  const reader = file.stream().getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error("File exceeds 5MB upload limit");
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
 // ── OG metadata fetcher ──
 async function fetchOGData(url: string) {
   try {
-    const safeUrl = await resolvePublicHttpUrl(url);
-    if (!safeUrl) {
-      return { ogImage: null, ogTitle: null, ogDesc: null };
-    }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(safeUrl.toString(), {
-      headers: { "User-Agent": "Wakeup/1.0" },
-      redirect: "manual",
-      signal: controller.signal,
+    const res = await safePublicFetchText(url, {
+      timeoutMs: 8000,
+      maxBytes: 512 * 1024,
+      userAgent: "Wakeup/1.0",
     });
-    clearTimeout(timeout);
-    if (!res.ok) {
+    if (!res) {
       return { ogImage: null, ogTitle: null, ogDesc: null };
     }
-    const html = await res.text();
+    const html = res.body;
     const rawOgImage = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i)?.[1]
                  || html.match(/<meta\s+content="([^"]+)"\s+property="og:image"/i)?.[1];
     const safeOgImage = rawOgImage ? await resolvePublicHttpUrl(rawOgImage) : null;
@@ -92,6 +120,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     // ── File upload (multipart/form-data) ──
     if (contentType.includes("multipart/form-data")) {
+      const contentLength = Number(request.headers.get("content-length") || "0");
+      if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_REQUEST_BYTES) {
+        return NextResponse.json({ error: "Upload payload too large" }, { status: 413 });
+      }
+
       const formData = await request.formData();
       const files = formData.getAll("files") as File[];
       const type = (formData.get("type") as string) || "image";
@@ -113,9 +146,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
       const created = [];
       for (const file of files) {
-        const buffer = new Uint8Array(await file.arrayBuffer());
+        let buffer: Uint8Array;
         let prepared;
         try {
+          buffer = await readFileBounded(file, MAX_MEDIA_UPLOAD_BYTES);
           prepared = validateAndBuildMediaObject({
             bytes: buffer,
             declaredMimeType: file.type || null,
@@ -123,9 +157,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             projectId: id,
           });
         } catch (err) {
+          const msg = err instanceof Error ? err.message : "Invalid file upload";
           return NextResponse.json(
-            { error: err instanceof Error ? err.message : "Invalid file upload" },
-            { status: 400 }
+            { error: msg },
+            { status: msg.includes("5MB") ? 413 : 400 }
           );
         }
 

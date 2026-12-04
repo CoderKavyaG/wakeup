@@ -91,6 +91,28 @@ export function clearInMemoryRateLimitsForTests() {
   requestCounts.clear();
 }
 
+/**
+ * Extract client IP preferring trusted proxy headers over leftmost spoofable X-Forwarded-For.
+ */
+export function extractClientIp(request: Request): string {
+  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",").pop()?.trim();
+  if (vercelIp) return vercelIp;
+
+  const cfIp = request.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) {
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+
+  return "local";
+}
+
 export async function checkDistributedRateLimit(
   options: DistributedRateLimitOptions
 ): Promise<RateLimitResult> {

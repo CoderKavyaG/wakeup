@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit, extractClientIp } from "@/lib/ratelimit";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = extractClientIp(request);
   const { allowed } = await checkDistributedRateLimit({
     key: `pair-status:${session.user.id}:${ip}`,
     limit: 20,

@@ -11,11 +11,11 @@ export interface TelegramLinkStore {
     tokenHash: string;
     expiresAt: Date;
   }): Promise<void>;
-  consumeTokenAtomically(input: {
+  redeemAtomically(input: {
     tokenHash: string;
+    chatId: string;
     now: Date;
   }): Promise<{ userId: string } | null>;
-  upsertTelegramLink(input: { userId: string; chatId: string }): Promise<void>;
 }
 
 export function hashRawToken(rawSecret: string): string {
@@ -75,19 +75,15 @@ export async function redeemTelegramLinkCode(
   }
 
   const now = options?.now ?? new Date();
-  const consumed = await store.consumeTokenAtomically({
+  const redeemed = await store.redeemAtomically({
     tokenHash: parsed.tokenHash,
+    chatId,
     now,
   });
 
-  if (!consumed) {
+  if (!redeemed) {
     return { ok: false, reason: "invalid_or_expired" };
   }
 
-  await store.upsertTelegramLink({
-    userId: consumed.userId,
-    chatId,
-  });
-
-  return { ok: true, userId: consumed.userId };
+  return { ok: true, userId: redeemed.userId };
 }

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit, extractClientIp } from "@/lib/ratelimit";
 import { validateEd25519PublicKeyPem } from "@/lib/machineAuth";
 
 export async function POST(request: Request) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const ip = extractClientIp(request);
     const { allowed } = await checkDistributedRateLimit({
       key: `pair-init:${ip}`,
       limit: 10,

@@ -19,10 +19,7 @@ function createPrismaTelegramLinkStore(): TelegramLinkStore {
         data: { userId, tokenHash, expiresAt },
       });
     },
-    async consumeTokenAtomically() {
-      throw new Error("Use webhook redemption");
-    },
-    async upsertTelegramLink() {
+    async redeemAtomically() {
       throw new Error("Use webhook redemption");
     },
   };
