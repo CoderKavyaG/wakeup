@@ -352,7 +352,7 @@ export async function GET() {
     if (!telegramLink) {
       diagnostics.push({
         id: "telegram",
-        message: `Telegram Bot: Unlinked. Use code WAKEUP-${userId.slice(0, 8)} in @AssistmeOs_Bot to link your phone.`
+        message: "Telegram Bot: Unlinked. Generate a one-time link code in Projects Settings to connect @AssistmeOs_Bot."
       });
     }
 

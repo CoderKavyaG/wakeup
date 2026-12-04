@@ -1,9 +1,50 @@
 import { NextRequest } from "next/server";
+import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
-
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import { redeemTelegramLinkCode, type TelegramLinkStore } from "@/lib/telegramLink";
 
 export const dynamic = "force-dynamic";
+
+function isValidWebhookSecret(provided: string | null, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function createPrismaRedeemStore(): TelegramLinkStore {
+  return {
+    async invalidateUserTokens() {},
+    async insertToken() {},
+    async consumeTokenAtomically({ tokenHash, now }) {
+      const existing = await prisma.telegramLinkToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true },
+      });
+      if (!existing) return null;
+
+      const updated = await prisma.telegramLinkToken.updateMany({
+        where: {
+          id: existing.id,
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { consumedAt: now },
+      });
+      if (updated.count !== 1) return null;
+      return { userId: existing.userId };
+    },
+    async upsertTelegramLink({ userId, chatId }) {
+      await prisma.telegramLink.upsert({
+        where: { userId },
+        update: { chatId },
+        create: { chatId, userId },
+      });
+    },
+  };
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -31,7 +72,7 @@ function formatIdeaOrNoteContent(content: string): string | null {
 export async function POST(req: NextRequest) {
   try {
     const secret = req.headers.get("X-Telegram-Bot-Api-Secret-Token");
-    if (secret !== process.env.TELEGRAM_WEBHOOK_SECRET) {
+    if (!isValidWebhookSecret(secret, process.env.TELEGRAM_WEBHOOK_SECRET)) {
       return Response.json({ error: "unauthorized" }, { status: 401 });
     }
 
@@ -43,26 +84,35 @@ export async function POST(req: NextRequest) {
     const text = message.text.trim();
 
     if (text.startsWith("WAKEUP-") || text.startsWith("DEVOS-")) {
-      const prefix = text.startsWith("WAKEUP-") ? "WAKEUP-" : "DEVOS-";
-      const shortId = text.replace(prefix, "").trim();
-      let user = null;
-      if (shortId.length >= 10 && /^[a-zA-Z0-9]+$/.test(shortId)) {
-        user = await prisma.user.findFirst({
-          where: { id: { startsWith: shortId } },
-        });
+      const { allowed: linkAttemptAllowed } = await checkDistributedRateLimit({
+        key: `telegram-link-attempt:${chatId}`,
+        limit: 10,
+        windowMs: 10 * 60_000,
+        failClosed: true,
+      });
+      if (!linkAttemptAllowed) {
+        await sendTelegramMessage(
+          chatId,
+          "⚠️ Too many link attempts. Please wait a few minutes and generate a new code."
+        );
+        return Response.json({ ok: true });
       }
-      if (user) {
-        await prisma.telegramLink.upsert({
-          where: { userId: user.id },
-          update: { chatId: chatId.toString() },
-          create: { chatId: chatId.toString(), userId: user.id },
-        });
+
+      const result = await redeemTelegramLinkCode(
+        createPrismaRedeemStore(),
+        text,
+        chatId.toString()
+      );
+      if (result.ok) {
         await sendTelegramMessage(
           chatId,
           "✅ Telegram linked to Wakeup! Now send me anything — tasks, ideas, notes — and I'll save it for you."
         );
       } else {
-        await sendTelegramMessage(chatId, "❌ Invalid link code. Please check your Wakeup settings.");
+        await sendTelegramMessage(
+          chatId,
+          "❌ Invalid or expired link code. Generate a one-time code in Wakeup → Settings."
+        );
       }
       return Response.json({ ok: true });
     }
@@ -71,12 +121,16 @@ export async function POST(req: NextRequest) {
     if (!userId) {
       await sendTelegramMessage(
         chatId,
-        "❌ This Telegram account isn't linked to a Wakeup account. Send your linkage code (WAKEUP-...) or link it in Wakeup → Settings."
+        "❌ This Telegram account isn't linked to a Wakeup account. Generate a one-time link code in Wakeup → Settings."
       );
       return Response.json({ ok: true });
     }
 
-    const { allowed } = checkRateLimit(`capture:${userId}`, 30, 60_000);
+    const { allowed } = await checkDistributedRateLimit({
+      key: `capture:${userId}`,
+      limit: 30,
+      windowMs: 60_000,
+    });
     if (!allowed) {
       await sendTelegramMessage(chatId, "⚠️ Too many requests. Please wait a minute.");
       return Response.json({ ok: true });
@@ -386,66 +440,51 @@ export async function POST(req: NextRequest) {
 
 async function classifyCapture(text: string, userId?: string) {
   try {
-    let groqKey = process.env.GROQ_API_KEY || "";
-    if (userId) {
-      try {
-        const { decrypt } = await import("@/lib/encryption");
-        const { prisma } = await import("@/lib/prisma");
-        const user = await prisma.user.findUnique({
-          where: { id: userId },
-          select: { groqApiKey: true }
-        });
-        if (user?.groqApiKey) {
-          groqKey = decrypt(user.groqApiKey);
-        }
-      } catch (e) {}
+    const {
+      classifyTelegramCaptureDeterministic,
+      logAiOperation,
+      resolveUserAi,
+    } = await import("@/lib/intelligence");
+
+    if (!userId) {
+      return classifyTelegramCaptureDeterministic(text);
     }
 
-    if (!groqKey) {
-      const lower = text.toLowerCase();
-      const isTask = /^(fix|build|add|create|update|refactor|deploy|write|check|review|test|push|send|call|email|make|finish|complete)\b/.test(lower);
-      const isIdea = /\b(idea|concept|what if|could we|should we|maybe|consider)\b/.test(lower);
-      return {
-        type: isTask ? "task" : isIdea ? "idea" : "note",
-        cleanContent: text
-      };
-    }
-
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${groqKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
-        messages: [
-          {
-            role: "system",
-            content: `Classify this developer's message into task, idea, or note.
-Return ONLY valid JSON: { "type": "task"|"idea"|"note", "cleanContent": "cleaned text without @mentions or date words", "priority": "urgent"|"high"|"medium"|"low" (only if task), "dueDate": "YYYY-MM-DD" (only if date mentioned) }
-Rules: task = actionable ("fix X", "build Y", "add Z"), idea = new feature/concept to consider, note = everything else`,
-          },
-          {
-            role: "user",
-            content: text,
-          },
-        ],
-        max_tokens: 150,
-      }),
+    const resolved = await resolveUserAi({
+      userId,
+      capability: "structured",
+      feature: "telegram_capture",
     });
 
-    if (!res.ok) {
-      throw new Error(`Groq status code: ${res.status}`);
+    if (!resolved.ok) {
+      return classifyTelegramCaptureDeterministic(text);
     }
 
-    const data = await res.json();
-    const rawContent = data.choices[0].message.content;
+    const { generateText } = await import("ai");
+    const startedAt = Date.now();
+    const { text: rawContent } = await generateText({
+      model: resolved.model,
+      system: `Classify this developer's message into task, idea, or note.
+Return ONLY valid JSON: { "type": "task"|"idea"|"note", "cleanContent": "cleaned text without @mentions or date words", "priority": "urgent"|"high"|"medium"|"low" (only if task), "dueDate": "YYYY-MM-DD" (only if date mentioned) }
+Rules: task = actionable ("fix X", "build Y", "add Z"), idea = new feature/concept to consider, note = everything else`,
+      prompt: text,
+      maxOutputTokens: 150,
+    });
+
+    logAiOperation({
+      feature: "telegram_capture",
+      provider: resolved.provider,
+      modelId: resolved.modelId,
+      capability: "structured",
+      ok: true,
+      durationMs: Date.now() - startedAt,
+    });
+
     const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
     return JSON.parse(jsonMatch ? jsonMatch[0] : rawContent);
-  } catch (error) {
-    console.error("Failed to classify capture:", error);
-    return { type: "note", cleanContent: text };
+  } catch {
+    const { classifyTelegramCaptureDeterministic } = await import("@/lib/intelligence");
+    return classifyTelegramCaptureDeterministic(text);
   }
 }
 
