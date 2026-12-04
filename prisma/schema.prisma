@@ -45,6 +45,9 @@ model Project {
   phase                String   @default("idea")  // "launched"|"in_development"|"sketching"|"idea"
   coverImageUrl        String?
   ogImageUrl           String?
+  faviconUrl           String?
+  role                 String?
+  goals                String?  @db.Text
 
   // Project OS workspace model
   workspace            String   @default("main")    // "main" | "incubation" | "archive"
@@ -68,6 +71,7 @@ model Project {
   mediaItems           MediaItem[]
   projectTasks         ProjectTask[]
   captureMessages      CaptureMessage[]
+  tasks                Task[]
   userId               String?
   user                 User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   vercelProjectId      String?
@@ -76,25 +80,31 @@ model Project {
 model Commit {
   id        String   @id @default(cuid())
   repoName  String
-  sha       String   @unique
+  sha       String
   message   String
   date      DateTime
   url       String?
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  @@unique([projectId, sha])
+  @@index([projectId])
 }
 
 model ProjectLink {
-  id         String    @id @default(cuid())
-  projectId  String
-  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  label      String
-  url        String
-  type       String    // 'frontend' | 'backend' | 'database' | 'storage' | 'monitoring' | 'logs' | 'other'
-  lastStatus Int?      // HTTP status code from last ping
-  lastPinged DateTime?
-  createdAt  DateTime  @default(now())
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  label       String
+  url         String
+  type        String    // 'frontend' | 'backend' | 'database' | 'storage' | 'monitoring' | 'logs' | 'domain' | 'api' | 'auth' | 'analytics' | 'other'
+  provider    String?
+  environment String?   // 'production' | 'staging' | 'development'
+  notes       String?
+  lastStatus  Int?      // HTTP status code from last ping
+  lastPinged  DateTime?
+  createdAt   DateTime  @default(now())
 }
 
 model Task {
@@ -104,11 +114,15 @@ model Task {
   priority  String   @default("medium") // "low" | "medium" | "high"
   dueDate   String?
   projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   source    String   @default("manual")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([projectId])
 }
 
 model Note {
@@ -197,8 +211,11 @@ model User {
   vercelToken   String?   // Vercel API Integration Token
   githubToken   String?   // Encrypted GitHub Personal Access Token
   githubUsername String?  // GitHub username associated with the account
-  groqApiKey    String?   // Encrypted Groq API Key
-  openrouterApiKey String? // Encrypted OpenRouter API Key
+  groqApiKey           String?   // Encrypted Groq API Key
+  openrouterApiKey     String?   // Encrypted OpenRouter API Key
+  aiMode               String    @default("none") // "none" | "byok"
+  aiProviderPreference String    @default("auto") // "auto" | "groq" | "openrouter"
+  aiAllowWorkspaceCode Boolean   @default(false) // Explicit consent to send local workspace code to external AI
   createdAt     DateTime  @default(now())
 
   // Relations
@@ -217,6 +234,7 @@ model User {
   captureMessages CaptureMessage[]
   projectTasks    ProjectTask[]
   telegramLink    TelegramLink?
+  telegramLinkTokens TelegramLinkToken[]
   machines        Machine[]
 }
 
@@ -262,7 +280,7 @@ model SavedTrend {
   trend       Trend?    @relation(fields: [trendId], references: [id], onDelete: Cascade)
   trendId     Int?
   title       String
-  url         String    @unique(map: "SavedTrend_userId_url_key")
+  url         String
   source      String
   description String?
   image       String?
@@ -270,6 +288,7 @@ model SavedTrend {
   publishedAt DateTime?
   savedAt     DateTime  @default(now())
 
+  @@unique([userId, url])
   @@index([userId])
   @@index([trendId])
 }
@@ -341,8 +360,14 @@ model Idea {
   id          String   @id @default(cuid())
   projectId   String?  // null = global idea board, not tied to a project
   project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  content     String   // The idea text
-  source      String   @default("manual") // "manual" | "telegram" | "whatsapp" | "cockpit"
+  content     String   // The idea text / title
+  description String?  @db.Text
+  problem     String?  @db.Text
+  solution    String?  @db.Text
+  category    String?
+  priority    String?  // "low" | "medium" | "high"
+  tags        String[] @default([])
+  source      String   @default("manual") // "manual" | "telegram" | "whatsapp" | "cockpit" | "seed"
   status      String   @default("raw")    // "raw" | "validated" | "building" | "shelved"
   starred     Boolean  @default(false)
   userId      String
@@ -401,6 +426,19 @@ model TelegramLink {
   userId    String   @unique
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   linkedAt  DateTime @default(now())
+}
+
+model TelegramLinkToken {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model TelegramSession {

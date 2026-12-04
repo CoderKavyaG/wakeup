@@ -59,10 +59,11 @@ export async function GET(request: Request) {
       where: whereClause
     });
 
-    // First, try to serve from DB cache
+    // First, try to serve from DB cache (strictly scoped to authenticated user's projects)
     const dbCommits = await prisma.commit.findMany({
       where: {
         projectId: projectId ? projectId : { in: projects.map(p => p.id) },
+        project: { userId },
         date: { gte: sinceDate }
       },
       orderBy: { date: "desc" },
@@ -129,8 +130,13 @@ export async function GET(request: Request) {
           // Upsert to DB
           try {
             await prisma.commit.upsert({
-              where: { sha: commitObj.sha },
-              update: { projectId: commitObj.projectId, message: commitObj.message },
+              where: {
+                projectId_sha: {
+                  projectId: project.id,
+                  sha: commitObj.sha,
+                },
+              },
+              update: { message: commitObj.message, date: commitObj.date, url: commitObj.url },
               create: commitObj
             });
           } catch (e) {
