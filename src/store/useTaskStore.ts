@@ -16,7 +16,11 @@ interface TaskState {
   error: string | null;
   fetchTasks: () => Promise<void>;
   setTasks: (tasks: Task[]) => void;
-  addTask: (task: Omit<Task, "id" | "completed" | "createdAt">) => Promise<void>;
+  addTask: (task: Omit<Task, "id" | "completed" | "createdAt">) => Promise<Task | undefined>;
+  updateTask: (
+    id: string,
+    updates: Partial<Pick<Task, "title" | "completed" | "priority" | "dueDate" | "projectId">>
+  ) => Promise<void>;
   toggleTask: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
 }
@@ -68,10 +72,40 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       set((state) => ({
         tasks: state.tasks.map((t) => (t.id === tempId ? savedTask : t)),
       }));
+      return savedTask;
     } catch (err) {
       // Revert optimistic update
       const errorMessage = err instanceof Error ? err.message : 'An error occurred';
       set({ tasks: previousTasks, error: errorMessage });
+      return undefined;
+    }
+  },
+
+  updateTask: async (id, updates) => {
+    const previousTasks = get().tasks;
+    const existing = previousTasks.find((t) => t.id === id);
+    if (!existing) return;
+
+    set({
+      tasks: previousTasks.map((t) => (t.id === id ? { ...t, ...updates } : t)),
+    });
+
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...updates }),
+      });
+
+      if (!res.ok) throw new Error("Failed to update task");
+      const savedTask = await res.json();
+      set((state) => ({
+        tasks: state.tasks.map((t) => (t.id === id ? savedTask : t)),
+      }));
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'An error occurred';
+      set({ tasks: previousTasks, error: errorMessage });
+      throw err;
     }
   },
 
