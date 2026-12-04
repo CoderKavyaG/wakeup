@@ -1,36 +1,30 @@
 import { NextResponse } from "next/server";
 import { generateText } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { decrypt } from "@/lib/encryption";
-import fs from "fs";
-import path from "path";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import {
+  classifyProviderError,
+  generateContextDeterministic,
+  logAiOperation,
+  resolveUserAi,
+} from "@/lib/intelligence";
 
 export async function POST(req: Request) {
   try {
     const session = await auth();
-    let userId = session?.user?.id;
-
-    if (!userId) {
-      // Verify internal loopback agent secret
-      const agentSecretHeader = req.headers.get("x-wakeup-agent-secret");
-      let storedSecret = null;
-      try {
-        const secretPath = path.join(process.cwd(), "wakeup-agent", ".agent-secret");
-        if (fs.existsSync(secretPath)) {
-          storedSecret = fs.readFileSync(secretPath, "utf-8").trim();
-        }
-      } catch {}
-
-      if (storedSecret && agentSecretHeader === storedSecret) {
-        const owner = await prisma.user.findFirst({ orderBy: { createdAt: "asc" } });
-        userId = owner?.id;
-      }
-    }
+    const userId = session?.user?.id;
 
     if (!userId) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+
+    const { allowed } = await checkDistributedRateLimit({
+      key: `generate-context:${userId}`,
+      limit: 10,
+      windowMs: 60_000,
+    });
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
     const { scanned } = await req.json();
@@ -38,35 +32,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing scanned project details" }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { groqApiKey: true, openrouterApiKey: true }
+    const resolved = await resolveUserAi({
+      userId,
+      capability: "structured",
+      feature: "generate_context",
+      requiresWorkspaceCode: true,
     });
 
-    const decryptedGroq = user?.groqApiKey ? decrypt(user.groqApiKey) : "";
-    const decryptedOpenrouter = user?.openrouterApiKey ? decrypt(user.openrouterApiKey) : "";
-
-    let modelInstance = null;
-    if (decryptedGroq) {
-      const groqClient = createOpenAI({
-        baseURL: "https://api.groq.com/openai/v1",
-        apiKey: decryptedGroq,
+    if (!resolved.ok) {
+      const fallback = generateContextDeterministic(scanned);
+      return NextResponse.json({
+        ...fallback,
+        source: "deterministic",
+        notice: resolved.error,
       });
-      modelInstance = groqClient("llama-3.3-70b-versatile");
-    } else if (decryptedOpenrouter) {
-      const openrouterClient = createOpenAI({
-        baseURL: "https://openrouter.ai/api/v1",
-        apiKey: decryptedOpenrouter,
-      });
-      modelInstance = openrouterClient("openai/gpt-4o-mini");
-    }
-
-    if (!modelInstance) {
-      return NextResponse.json({ error: "Please configure your Groq or OpenRouter API keys in Settings." }, { status: 500 });
     }
 
     const { name, description, tags, githubUrl, lastCommitMessage, deployHints, folderPath, rootFiles } = scanned;
-
     const filesList = rootFiles?.map((f: any) => `${f.name}${f.isDirectory ? '/' : ''}`).join(', ') || 'unknown';
 
     const systemPrompt = `You are a Senior Developer AI assistant. Generate customized developer context files (CLAUDE.md and AGENTS.md) for a project based on its directory scan.
@@ -94,11 +76,36 @@ Folder Path: ${folderPath}
 
 Please generate the JSON response.`;
 
-    const { text } = await generateText({
-      model: modelInstance,
-      system: systemPrompt,
-      prompt: userPrompt,
-    });
+    const startedAt = Date.now();
+    let text = "";
+    try {
+      const res = await generateText({
+        model: resolved.model,
+        system: systemPrompt,
+        prompt: userPrompt,
+      });
+      text = res.text;
+      logAiOperation({
+        feature: "generate_context",
+        provider: resolved.provider,
+        modelId: resolved.modelId,
+        capability: "structured",
+        ok: true,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch (err) {
+      const classified = classifyProviderError(err, resolved.provider, resolved.modelId);
+      logAiOperation({
+        feature: "generate_context",
+        provider: resolved.provider,
+        modelId: resolved.modelId,
+        capability: "structured",
+        ok: false,
+        durationMs: Date.now() - startedAt,
+        code: classified.code,
+      });
+      return NextResponse.json({ error: classified.message, code: classified.code }, { status: classified.status });
+    }
 
     // Parse output
     let parsed;

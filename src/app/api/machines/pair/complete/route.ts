@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
 
 export async function POST(request: Request) {
   try {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    const { allowed } = checkRateLimit(`pair-complete:${ip}`, 60, 60_000);
+    const { allowed } = await checkDistributedRateLimit({
+      key: `pair-complete:${ip}`,
+      limit: 60,
+      windowMs: 60_000,
+      failClosed: true,
+    });
     if (!allowed) {
       return NextResponse.json({ error: "Too many polling requests" }, { status: 429 });
     }

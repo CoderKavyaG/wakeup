@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import { validateEd25519PublicKeyPem } from "@/lib/machineAuth";
 
 export async function POST(request: Request) {
   try {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    const { allowed } = checkRateLimit(`pair-init:${ip}`, 10, 60_000);
+    const { allowed } = await checkDistributedRateLimit({
+      key: `pair-init:${ip}`,
+      limit: 10,
+      windowMs: 60_000,
+      failClosed: true,
+    });
     if (!allowed) {
       return NextResponse.json({ error: "Too many pairing requests. Please wait a minute." }, { status: 429 });
     }

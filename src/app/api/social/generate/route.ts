@@ -1,8 +1,11 @@
-import { streamText, createTextStreamResponse } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
+import { streamText } from "ai";
 import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
-import { decrypt } from "@/lib/encryption";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import {
+  createSafeCockpitStreamResponse,
+  logAiOperation,
+  resolveUserAi,
+} from "@/lib/intelligence";
 
 export const dynamic = "force-dynamic";
 
@@ -12,48 +15,40 @@ export async function POST(req: Request) {
     if (!session?.user?.id) {
       return Response.json({ error: "unauthorized" }, { status: 401 });
     }
+    const userId = session.user.id;
+
+    const { allowed } = await checkDistributedRateLimit({
+      key: `social-generate:${userId}`,
+      limit: 15,
+      windowMs: 60_000,
+    });
+    if (!allowed) {
+      return Response.json({ error: "Too many requests" }, { status: 429 });
+    }
 
     const { platform, commitSummary } = await req.json();
     if (!platform || !commitSummary) {
       return Response.json({ error: "platform and commitSummary are required" }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { groqApiKey: true, openrouterApiKey: true }
+    const resolved = await resolveUserAi({
+      userId,
+      capability: "text",
+      feature: "social_generate",
     });
-
-    const decryptedGroq = user?.groqApiKey ? decrypt(user.groqApiKey) : "";
-    const decryptedOpenrouter = user?.openrouterApiKey ? decrypt(user.openrouterApiKey) : "";
-
-    let modelInstance = null;
-    if (decryptedGroq) {
-      const groqClient = createOpenAI({
-        baseURL: "https://api.groq.com/openai/v1",
-        apiKey: decryptedGroq,
-      });
-      modelInstance = groqClient("llama-3.3-70b-versatile");
-    } else if (decryptedOpenrouter) {
-      const openrouterClient = createOpenAI({
-        baseURL: "https://openrouter.ai/api/v1",
-        apiKey: decryptedOpenrouter,
-      });
-      modelInstance = openrouterClient("google/gemma-4-26b-a4b-it:free");
-    }
-
-    if (!modelInstance) {
+    if (!resolved.ok) {
       return Response.json(
-        { error: "Please configure your Groq or OpenRouter API keys in Settings." },
-        { status: 500 }
+        { error: resolved.error, code: resolved.code },
+        { status: resolved.status }
       );
     }
 
-    const voicePrompt = `You are generating a post for Kavya's developer profile.
-Kavya is a student developer from India building "Wakeup" (a personal developer OS / cockpit).
-Kavya's voice guidelines:
+    const authorName = session.user.name || "the developer";
+    const voicePrompt = `You are generating a post for ${authorName}'s developer profile.
+Voice guidelines:
 - Technical, authentic, and direct.
 - Avoid marketing buzzwords, emojis (max 1 subtle emoji if appropriate, but generally none), and corporate speak.
-- Sound like a student developer building in public: sharing progress, debugging late at night, adding real utility.
+- Sound like an active builder sharing concrete progress, debugging insights, and real product utility.
 - Highlight specific features or files shipped rather than generic high-level concepts.
 - For X (Twitter): Keep it strictly under 240 characters. One concise statement of what was shipped.
 - For LinkedIn: Keep it under 150 words. Write a clean, structured build-in-public update.
@@ -63,14 +58,34 @@ ${commitSummary}
 
 Generate a post for ${platform === "twitter" ? "X / Twitter (under 240 characters)" : "LinkedIn (short build-in-public post)"}. Do not wrap the response in quotes, just return the raw text of the post.`;
 
+    const startedAt = Date.now();
+    let capturedError: unknown = null;
     const result = streamText({
-      model: modelInstance,
-      system: "You are a specialized AI assistant that helps developer Kavya draft social updates in her authentic voice.",
+      model: resolved.model,
+      system: "You are a specialized AI assistant that helps developers draft concise, authentic build-in-public updates.",
       prompt: voicePrompt,
       maxOutputTokens: platform === "twitter" ? 100 : 400,
+      onError: ({ error }) => {
+        capturedError = error;
+      },
+      onFinish: () => {
+        logAiOperation({
+          feature: "social_generate",
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+          capability: "text",
+          ok: !capturedError,
+          durationMs: Date.now() - startedAt,
+        });
+      },
     });
 
-    return createTextStreamResponse({ textStream: result.textStream });
+    return createSafeCockpitStreamResponse({
+      textStream: result.textStream,
+      getCapturedError: () => capturedError,
+      provider: resolved.provider,
+      modelId: resolved.modelId,
+    });
   } catch (err: any) {
     return Response.json({ error: err.message }, { status: 500 });
   }

@@ -1,10 +1,13 @@
-import { streamText, createTextStreamResponse } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
+import { streamText } from "ai";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { decrypt } from "@/lib/encryption";
-import { agentFetch } from "@/lib/agentFetch";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { gatewayFetch } from "@/lib/gatewayClient";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import {
+  createSafeCockpitStreamResponse,
+  logAiOperation,
+  resolveUserAi,
+} from "@/lib/intelligence";
 
 export const dynamic = "force-dynamic";
 
@@ -42,20 +45,16 @@ export async function POST(request: Request) {
     }
     const userId = session.user.id;
 
-    const { allowed } = checkRateLimit(`cockpit:${userId}`, 20, 60_000);
+    const { allowed } = await checkDistributedRateLimit({
+      key: `cockpit:${userId}`,
+      limit: 20,
+      windowMs: 60_000,
+    });
     if (!allowed) {
       return Response.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const userName = session.user.name || "Kavya";
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { groqApiKey: true, openrouterApiKey: true }
-    });
-
-    const decryptedGroq = user?.groqApiKey ? decrypt(user.groqApiKey) : "";
-    const decryptedOpenrouter = user?.openrouterApiKey ? decrypt(user.openrouterApiKey) : "";
+    const userName = session.user.name || "Developer";
 
     const body: CockpitRequest = await request.json();
     const { query, screenshot } = body;
@@ -73,42 +72,54 @@ export async function POST(request: Request) {
         });
       }
 
-      let visionModel = null;
-      if (decryptedGroq) {
-        const groqClient = createOpenAI({
-          baseURL: "https://api.groq.com/openai/v1",
-          apiKey: decryptedGroq,
-        });
-        visionModel = groqClient("llama-3.2-11b-vision-preview");
-      } else if (decryptedOpenrouter) {
-        const openrouterClient = createOpenAI({
-          baseURL: "https://openrouter.ai/api/v1",
-          apiKey: decryptedOpenrouter,
-        });
-        visionModel = openrouterClient("google/gemini-2.0-flash");
-      }
-
-      if (!visionModel) {
-        return Response.json({ error: "Please configure your Groq or OpenRouter API keys in Settings for vision support." }, { status: 500 });
+      const resolved = await resolveUserAi({
+        userId,
+        capability: "vision",
+        feature: "cockpit_review_design",
+      });
+      if (!resolved.ok) {
+        return Response.json(
+          { error: resolved.error, code: resolved.code },
+          { status: resolved.status }
+        );
       }
 
       const imgUrl = screenshot.startsWith("data:") ? screenshot : `data:image/jpeg;base64,${screenshot}`;
-
+      const startedAt = Date.now();
+      let capturedError: unknown = null;
       const result = streamText({
-        model: visionModel,
+        model: resolved.model,
         messages: [
           {
             role: "user",
             content: [
-              { type: "text", text: "You are the Wakeup Design Review Assistant. Critique this design layout carefully. Analyze margins, color harmony, typography sizes, alignments, and visual hierarchy. List up to 3 dense, concrete, actionable visual styling recommendations for Kavya. Keep the response concise, constructive, and under 400 tokens." },
+              { type: "text", text: `You are the Wakeup Design Review Assistant. Critique this design layout carefully. Analyze margins, color harmony, typography sizes, alignments, and visual hierarchy. List up to 3 dense, concrete, actionable visual styling recommendations for ${userName}. Keep the response concise, constructive, and under 400 tokens.` },
               { type: "image", image: imgUrl }
             ]
           }
         ],
         maxOutputTokens: 400,
+        onError: ({ error }) => {
+          capturedError = error;
+        },
+        onFinish: () => {
+          logAiOperation({
+            feature: "cockpit_review_design",
+            provider: resolved.provider,
+            modelId: resolved.modelId,
+            capability: "vision",
+            ok: !capturedError,
+            durationMs: Date.now() - startedAt,
+          });
+        },
       });
 
-      return createTextStreamResponse({ textStream: result.textStream });
+      return createSafeCockpitStreamResponse({
+        textStream: result.textStream,
+        getCapturedError: () => capturedError,
+        provider: resolved.provider,
+        modelId: resolved.modelId,
+      });
     }
 
     if (q.startsWith("review code")) {
@@ -119,19 +130,58 @@ export async function POST(request: Request) {
         });
       }
 
+      const resolved = await resolveUserAi({
+        userId,
+        capability: "text",
+        feature: "cockpit_review_code",
+        requiresWorkspaceCode: true,
+      });
+      if (!resolved.ok) {
+        return Response.json(
+          { error: resolved.error, code: resolved.code },
+          { status: resolved.status }
+        );
+      }
+
       let files = [];
       let agentError = "";
       try {
-        const agentRes = await agentFetch(`/read-files?topic=${encodeURIComponent(topic)}`);
-        if (agentRes.ok) {
-          const data = await agentRes.json();
-          files = data.files || [];
-          agentError = data.error || "";
+        const machines = await prisma.machine.findMany({
+          where: { ownerUserId: userId, revokedAt: null },
+          orderBy: { lastSeenAt: "desc" },
+        });
+        if (machines.length === 0) {
+          agentError = "No paired Windows Companion found. Pair a machine first.";
         } else {
-          agentError = `Agent returned status ${agentRes.status}`;
+          const ids = machines.map((m) => m.id).join(",");
+          const presRes = await gatewayFetch(`/internal/presence?deviceIds=${encodeURIComponent(ids)}`, {
+            timeoutMs: 2500,
+          });
+          const presenceMap = presRes.ok ? presRes.data?.presence || {} : {};
+          const onlineMachine = machines.find((m) => presenceMap[m.id]?.state === "online");
+          if (!onlineMachine) {
+            agentError = "No paired machine is currently online.";
+          } else {
+            const cmdRes = await gatewayFetch("/internal/command", {
+              method: "POST",
+              body: {
+                deviceId: onlineMachine.id,
+                action: "workspace.readTopicFiles",
+                payload: { topic },
+                timeoutMs: 12000,
+              },
+              timeoutMs: 14000,
+            });
+            if (cmdRes.ok && cmdRes.data?.status === "success") {
+              files = cmdRes.data.result?.files || [];
+              agentError = cmdRes.data.result?.error || "";
+            } else {
+              agentError = cmdRes.data?.error?.message || cmdRes.data?.error || `Gateway returned ${cmdRes.status}`;
+            }
+          }
         }
       } catch (err: any) {
-        agentError = `Could not connect to local Express agent: ${err.message}`;
+        agentError = `Could not reach paired machine via Cloud Gateway: ${err.message}`;
       }
 
       if (files.length === 0) {
@@ -150,29 +200,10 @@ export async function POST(request: Request) {
         }
       } catch (e) {}
 
-      let modelInstance = null;
-      if (decryptedGroq) {
-        const groqClient = createOpenAI({
-          baseURL: "https://api.groq.com/openai/v1",
-          apiKey: decryptedGroq,
-        });
-        modelInstance = groqClient("llama-3.3-70b-versatile");
-      } else if (decryptedOpenrouter) {
-        const openrouterClient = createOpenAI({
-          baseURL: "https://openrouter.ai/api/v1",
-          apiKey: decryptedOpenrouter,
-        });
-        modelInstance = openrouterClient("google/gemma-4-26b-a4b-it:free");
-      }
-
-      if (!modelInstance) {
-        return Response.json({ error: "Please configure your Groq or OpenRouter API keys in Settings." }, { status: 500 });
-      }
-
       const filesContent = files.map((f: any) => `### FILE: ${f.path}\n\`\`\`typescript\n${f.content}\n\`\`\`${f.truncated ? "\n[... truncated ...]" : ""}`).join("\n\n");
 
       const prompt = `You are a Senior React/Next.js/TypeScript Engineer auditing code for Wakeup.
-Auditee: Kavya (student developer building her personal OS).
+Developer: ${userName}.
 Task: Critique the code below based on the coding standards in Claude.md (if provided). Focus on bug risks, React state anti-patterns, style guide violations, and tailwind/styling issues.
 Guidelines:
 - Be dense, direct, and actionable. No polite intros/outros ("Overall looks good", etc.). Start directly with findings.
@@ -187,14 +218,34 @@ ${filesContent}
 
 Provide the audit review:`;
 
+      const startedAt = Date.now();
+      let capturedError: unknown = null;
       const result = streamText({
-        model: modelInstance,
+        model: resolved.model,
         system: "You are a direct, concise AI code auditor. You do not praise or offer empty compliments. You only identify issues and specify concrete fixes.",
         prompt,
         maxOutputTokens: 400,
+        onError: ({ error }) => {
+          capturedError = error;
+        },
+        onFinish: () => {
+          logAiOperation({
+            feature: "cockpit_review_code",
+            provider: resolved.provider,
+            modelId: resolved.modelId,
+            capability: "text",
+            ok: !capturedError,
+            durationMs: Date.now() - startedAt,
+          });
+        },
       });
 
-      return createTextStreamResponse({ textStream: result.textStream });
+      return createSafeCockpitStreamResponse({
+        textStream: result.textStream,
+        getCapturedError: () => capturedError,
+        provider: resolved.provider,
+        modelId: resolved.modelId,
+      });
     }
 
     const [dbProjects, dbTasks, notes, commits, helpfulFeedback, unhelpfulFeedback, ideas] = await Promise.all([
@@ -312,23 +363,16 @@ Provide the audit review:`;
       return Response.json({ response: msg, result: msg });
     }
 
-    let modelInstance = null;
-    if (decryptedGroq) {
-      const groqClient = createOpenAI({
-        baseURL: "https://api.groq.com/openai/v1",
-        apiKey: decryptedGroq,
-      });
-      modelInstance = groqClient("llama-3.3-70b-versatile");
-    } else if (decryptedOpenrouter) {
-      const openrouterClient = createOpenAI({
-        baseURL: "https://openrouter.ai/api/v1",
-        apiKey: decryptedOpenrouter,
-      });
-      modelInstance = openrouterClient("google/gemma-4-26b-a4b-it:free");
-    }
-
-    if (!modelInstance) {
-      return Response.json({ error: "Please configure your Groq or OpenRouter API keys in Settings to enable AI responses." }, { status: 500 });
+    const resolved = await resolveUserAi({
+      userId,
+      capability: "text",
+      feature: "cockpit_query",
+    });
+    if (!resolved.ok) {
+      return Response.json(
+        { error: resolved.error, code: resolved.code },
+        { status: resolved.status }
+      );
     }
 
     const byRepo = commits.reduce((acc, c) => {
@@ -389,14 +433,34 @@ ${commitSummary || '  No recent commits'}
 
 Today is ${new Date().toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}.`;
 
+    const startedAt = Date.now();
+    let capturedError: unknown = null;
     const result = streamText({
-      model: modelInstance,
+      model: resolved.model,
       system: systemPrompt,
       prompt: query,
       maxOutputTokens: 500,
+      onError: ({ error }) => {
+        capturedError = error;
+      },
+      onFinish: () => {
+        logAiOperation({
+          feature: "cockpit_query",
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+          capability: "text",
+          ok: !capturedError,
+          durationMs: Date.now() - startedAt,
+        });
+      },
     });
 
-    return createTextStreamResponse({ textStream: result.textStream });
+    return createSafeCockpitStreamResponse({
+      textStream: result.textStream,
+      getCapturedError: () => capturedError,
+      provider: resolved.provider,
+      modelId: resolved.modelId,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Cockpit error";
     console.error("[/api/cockpit]", message);

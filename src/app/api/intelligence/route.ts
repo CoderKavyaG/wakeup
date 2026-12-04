@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { generateText } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { decrypt } from "@/lib/encryption";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import { safeQuery } from "@/lib/db-safe";
+import {
+  generateDailyBriefDeterministic,
+  logAiOperation,
+  resolveUserAi,
+} from "@/lib/intelligence";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +20,11 @@ export async function POST(request: Request) {
     }
     const userId = session.user.id;
 
-    const { allowed } = checkRateLimit(`intelligence:${userId}`, 5, 3_600_000);
+    const { allowed } = await checkDistributedRateLimit({
+      key: `intelligence:${userId}`,
+      limit: 5,
+      windowMs: 3_600_000,
+    });
     if (!allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
@@ -102,31 +109,13 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2.3 AI daily brief
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { groqApiKey: true, openrouterApiKey: true }
-    });
-
-    const decryptedGroq = user?.groqApiKey ? decrypt(user.groqApiKey) : "";
-    const decryptedOpenrouter = user?.openrouterApiKey ? decrypt(user.openrouterApiKey) : "";
-
-    let modelInstance = null;
-    if (decryptedGroq) {
-      const groqClient = createOpenAI({
-        baseURL: "https://api.groq.com/openai/v1",
-        apiKey: decryptedGroq,
-      });
-      modelInstance = groqClient("llama-3.3-70b-versatile");
-    } else if (decryptedOpenrouter) {
-      const openrouterClient = createOpenAI({
-        baseURL: "https://openrouter.ai/api/v1",
-        apiKey: decryptedOpenrouter,
-      });
-      modelInstance = openrouterClient("google/gemma-4-26b-a4b-it:free");
-    }
-
+    // 2.3 AI daily brief (falls back deterministically in No-AI mode or provider failure)
     const userName = session.user.name?.split(" ")[0] || "Developer";
+    const resolved = await resolveUserAi({
+      userId,
+      capability: "text",
+      feature: "daily_intelligence",
+    });
 
     const systemPrompt = `You are the AI brain of Wakeup — ${userName}'s personal developer operating system.
 ${userName} is a developer building multiple projects simultaneously.
@@ -134,24 +123,48 @@ You have live access to their workspace data. Be specific, direct, and actionabl
 Write ONE sentence telling ${userName} what to focus on today. Name a project or task explicitly.
 Keep your response short, direct, and under 25 words. No greetings or headers.`;
 
+    let brief = generateDailyBriefDeterministic({
+      staleCount: staleProjects.length,
+      overdueCount: overdue.length,
+      todayCount: todayTasks.length,
+      topTaskTitle: todayTasks[0]?.title || overdue[0]?.title,
+    });
 
-    let brief = "Focus on completing your highest priority tasks today.";
-
-    if (modelInstance) {
+    if (resolved.ok) {
+      const startedAt = Date.now();
       try {
         const response = await generateText({
-          model: modelInstance,
+          model: resolved.model,
           system: systemPrompt,
-          prompt: `Stale: ${staleProjects.map(p=>p.name).join(', ')||'none'}
-Overdue tasks: ${overdue.map(t=>t.title).join(', ')||'none'}
-Today's tasks: ${todayTasks.map(t=>t.title).join(', ')||'none'}
+          prompt: `Stale: ${staleProjects.map(p => p.name).join(', ') || 'none'}
+Overdue tasks: ${overdue.map(t => t.title).join(', ') || 'none'}
+Today's tasks: ${todayTasks.map(t => t.title).join(', ') || 'none'}
 Recent commits: ${commitSummary}
 
-Write ONE sentence telling Kavya what to focus on today. Be specific. Name a project or task.`,
+Write ONE sentence telling ${userName} what to focus on today. Be specific. Name a project or task.`,
         });
-        brief = response.text.trim().replace(/^"(.*)"$/, '$1'); // Strip quotes if any
-      } catch (err) {
-        console.error("Failed to generate daily brief via AI", err);
+        const generated = response.text.trim().replace(/^"(.*)"$/, '$1');
+        if (generated) {
+          brief = generated;
+        }
+        logAiOperation({
+          feature: "daily_intelligence",
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+          capability: "text",
+          ok: true,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch {
+        logAiOperation({
+          feature: "daily_intelligence",
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+          capability: "text",
+          ok: false,
+          durationMs: Date.now() - startedAt,
+          code: "provider_error",
+        });
       }
     }
 

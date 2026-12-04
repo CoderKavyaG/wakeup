@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,12 @@ export async function GET(request: Request) {
   }
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const { allowed } = checkRateLimit(`pair-status:${session.user.id}:${ip}`, 20, 60_000);
+  const { allowed } = await checkDistributedRateLimit({
+    key: `pair-status:${session.user.id}:${ip}`,
+    limit: 20,
+    windowMs: 60_000,
+    failClosed: true,
+  });
   if (!allowed) {
     return NextResponse.json({ error: "Too many status checks. Please wait a minute." }, { status: 429 });
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { MACHINE_CAPABILITIES } from "@/lib/machineProtocol";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
 
 export async function POST(request: Request) {
   const session = await auth();
@@ -11,7 +11,12 @@ export async function POST(request: Request) {
   }
 
   const userId = session.user.id;
-  const { allowed } = checkRateLimit(`pair-approve:${userId}`, 10, 60_000);
+  const { allowed } = await checkDistributedRateLimit({
+    key: `pair-approve:${userId}`,
+    limit: 10,
+    windowMs: 60_000,
+    failClosed: true,
+  });
   if (!allowed) {
     return NextResponse.json({ error: "Too many approval attempts. Please wait." }, { status: 429 });
   }
