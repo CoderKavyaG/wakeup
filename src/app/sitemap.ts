@@ -1,9 +1,8 @@
 import type { MetadataRoute } from "next";
+import { resolveCanonicalOrigin } from "@/lib/appOrigin";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://wakeup.sh");
+  const baseUrl = resolveCanonicalOrigin();
 
   return [
     { url: `${baseUrl}/`, changeFrequency: "weekly", priority: 1.0 },

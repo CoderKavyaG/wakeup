@@ -106,5 +106,8 @@ test("Middleware permits AVIF poster and webmanifest while keeping protected rou
   const mw = fs.readFileSync(path.join(process.cwd(), "src/middleware.ts"), "utf8");
   assert.equal(mw.includes("avif"), true);
   assert.equal(mw.includes("webmanifest"), true);
-  assert.equal(mw.includes("isPublicRoute && !isLoggedIn") || mw.includes("!isPublicRoute && !isLoggedIn"), true);
+  assert.equal(
+    mw.includes("evaluatePageRouteAccess") || mw.includes("!isPublicRoute && !isLoggedIn"),
+    true
+  );
 });

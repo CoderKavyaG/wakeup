@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import { authConfig } from "./auth.config";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
+import { evaluatePageRouteAccess } from "./lib/routePolicy";
 
 const { auth } = NextAuth(authConfig);
 
@@ -51,33 +52,15 @@ export default auth(async (req) => {
     }
   }
 
-  // 2. Allow API routes to pass through (authentication checks are handled inside them or below)
-  if (nextUrl.pathname.startsWith("/api")) {
-    return;
-  }
+  // 2. Page & API Route Access Policy
+  const decision = evaluatePageRouteAccess({
+    pathname: nextUrl.pathname,
+    search: nextUrl.search,
+    isLoggedIn,
+  });
 
-  // 3. Page Routes Authentication Checks
-  const PUBLIC_ROUTES = new Set([
-    "/",
-    "/privacy",
-    "/terms",
-    "/docs",
-    "/robots.txt",
-    "/sitemap.xml",
-    "/opengraph-image",
-  ]);
-  const isPublicRoute = PUBLIC_ROUTES.has(nextUrl.pathname);
-
-  if (isLoggedIn && nextUrl.pathname === "/") {
-    return Response.redirect(new URL("/dashboard", nextUrl));
-  }
-
-  if (!isPublicRoute && !isLoggedIn) {
-    const loginUrl = new URL("/", nextUrl);
-    if (nextUrl.pathname.startsWith("/pair")) {
-      loginUrl.searchParams.set("next", `${nextUrl.pathname}${nextUrl.search}`);
-    }
-    return Response.redirect(loginUrl);
+  if (decision.action === "redirect") {
+    return Response.redirect(new URL(decision.destination, nextUrl));
   }
 });
 

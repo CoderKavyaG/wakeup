@@ -8,6 +8,7 @@ import {
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SessionProvider } from "next-auth/react";
+import { resolveCanonicalOrigin } from "@/lib/appOrigin";
 
 const geistSans = Geist({
   variable: "--font-next-sans",
@@ -42,10 +43,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL ||
-      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://wakeup.sh")
-  ),
+  metadataBase: new URL(resolveCanonicalOrigin()),
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

@@ -21,7 +21,8 @@ export function MobileDesktopHandoff({
     if (typeof window !== "undefined") {
       return window.location.origin + "/";
     }
-    return "https://wakeup.sh/";
+    const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "");
+    return configured ? `${configured}/` : "/";
   };
 
   const handleCopy = async () => {
