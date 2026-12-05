@@ -8,7 +8,9 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
-    "agent": "node wakeup-agent/index.js"
+    "agent": "node wakeup-agent/index.js",
+    "test-user:reset": "node scripts/reset-test-user.mjs",
+    "test:journey": "node tests/user-journey-acceptance.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.64",
