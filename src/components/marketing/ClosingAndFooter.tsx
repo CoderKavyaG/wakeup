@@ -19,6 +19,9 @@ export function ClosingCtaSection() {
         <div className="mt-8 flex justify-center">
           <GoogleSignInButton size="lg" />
         </div>
+        <p className="mt-3 text-xs text-[#5A5D57]">
+          Early access · Hosted login requires configured Google OAuth and migrated PostgreSQL.
+        </p>
         <div className="mx-auto mt-6 max-w-md text-left md:hidden">
           <MobileDesktopHandoff variant="muted" />
         </div>

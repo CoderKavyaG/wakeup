@@ -72,7 +72,7 @@ export function MachineArchitectureSection() {
               Your local Windows machine, paired directly to the browser.
             </h2>
             <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-[#4C4F4A]">
-              Machine Gateway and the Wakeup Companion relay scoped workspace, port, and process capabilities—never unrestricted remote shell access.
+              Machine Gateway and the Wakeup Companion relay scoped workspace, port, and process capabilities—never unrestricted remote shell access. Windows Companion installer builds from source via CI and requires a configured Machine Gateway.
             </p>
           </div>
 

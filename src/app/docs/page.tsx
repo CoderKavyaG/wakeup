@@ -7,6 +7,16 @@ export const metadata: Metadata = {
   title: "Documentation",
   description:
     "Architecture and setup reference for Wakeup Projects OS, Machine Gateway pairing, and No-AI / BYOK modes.",
+  alternates: {
+    canonical: "/docs",
+  },
+  openGraph: {
+    title: "Documentation — Wakeup",
+    description:
+      "Architecture and setup reference for Wakeup Projects OS, Machine Gateway pairing, and No-AI / BYOK modes.",
+    url: "/docs",
+    type: "website",
+  },
 };
 
 export default function DocsPage() {

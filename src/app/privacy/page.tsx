@@ -7,6 +7,16 @@ export const metadata: Metadata = {
   title: "Privacy & Data Handling",
   description:
     "How Wakeup handles Google OAuth identity, encrypted optional BYOK keys, workspace-code consent, and paired Windows machines.",
+  alternates: {
+    canonical: "/privacy",
+  },
+  openGraph: {
+    title: "Privacy & Data Handling — Wakeup",
+    description:
+      "How Wakeup handles Google OAuth identity, encrypted optional BYOK keys, workspace-code consent, and paired Windows machines.",
+    url: "/privacy",
+    type: "website",
+  },
 };
 
 export default function PrivacyPage() {

@@ -83,6 +83,9 @@ export function OpticalPrismHero() {
                   <ArrowDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
                 </a>
               </div>
+              <p className="text-[12px] text-[#5A5D57]">
+                Early access · Requires a configured deployment with Google OAuth &amp; PostgreSQL.
+              </p>
 
               {/* Mobile-specific clarity & share fallback */}
               <div className="md:hidden">

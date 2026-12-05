@@ -59,10 +59,14 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
+  ...(process.env.VERCEL_ENV === "preview"
+    ? { robots: { index: false, follow: false } }
+    : {}),
   openGraph: {
     title: "Wakeup — Build without losing the thread.",
     description:
       "Keep your projects, tasks and development machine connected in one workspace.",
+    url: "/",
     type: "website",
   },
   twitter: {

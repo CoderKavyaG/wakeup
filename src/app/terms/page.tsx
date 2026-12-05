@@ -6,6 +6,15 @@ import { MarketingFooter } from "@/components/marketing/ClosingAndFooter";
 export const metadata: Metadata = {
   title: "Terms of Use",
   description: "Terms of use for Wakeup Developer Workspace.",
+  alternates: {
+    canonical: "/terms",
+  },
+  openGraph: {
+    title: "Terms of Use — Wakeup",
+    description: "Terms of use for Wakeup Developer Workspace.",
+    url: "/terms",
+    type: "website",
+  },
 };
 
 export default function TermsPage() {

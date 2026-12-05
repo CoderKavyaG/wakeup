@@ -1,9 +1,61 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { Check, Circle, Folder, GitBranch, Lightbulb, Search } from "lucide-react";
 
-type ModeView = "projects" | "cockpit";
+type ModeView = "screenshots" | "projects" | "cockpit";
+
+interface ShowcaseScreenshot {
+  id: string;
+  label: string;
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  caption: string;
+  isMobile?: boolean;
+}
+
+const PRODUCT_SCREENSHOTS: ShowcaseScreenshot[] = [
+  {
+    id: "projects-shot",
+    label: "Projects OS",
+    src: "/images/showcase/projects-workspace.png",
+    width: 1280,
+    height: 800,
+    alt: "Wakeup ProjectsWidget displaying active local and linked projects in the dark workspace",
+    caption: "ProjectsWidget rendered from the live Wakeup component using synthetic project fixtures.",
+  },
+  {
+    id: "focus-shot",
+    label: "Focus Panel",
+    src: "/images/showcase/focus-panel.png",
+    width: 1280,
+    height: 800,
+    alt: "Wakeup FocusPanelWidget showing Today's Focus tasks, @project tags, and Brain Dump capture",
+    caption: "FocusPanelWidget with deterministic @project and date parsing in No-AI mode.",
+  },
+  {
+    id: "machine-shot",
+    label: "Machine Control",
+    src: "/images/showcase/machine-control.png",
+    width: 1280,
+    height: 800,
+    alt: "Wakeup MachineControlWidget showing paired workstation telemetry, ports, and project quick launch",
+    caption: "MachineControlWidget displaying scoped telemetry, listening ports, and registered project paths.",
+  },
+  {
+    id: "mobile-shot",
+    label: "Mobile Companion",
+    src: "/images/showcase/mobile-workspace.png",
+    width: 430,
+    height: 880,
+    alt: "Wakeup MobileWorkspaceShell on a 390px viewport showing Focus counts, Quick Capture, and Active Projects",
+    caption: "MobileWorkspaceShell responsive view for capture, tasks, and read-only machine status.",
+    isMobile: true,
+  },
+];
 
 interface ItemTask {
   id: string;
@@ -106,12 +158,14 @@ function classifyDeterministic(text: string): {
 export function WorkspaceShowcase() {
   const [projects, setProjects] = useState<WorkspaceProject[]>(SAMPLE_WORKSPACES);
   const [activeId, setActiveId] = useState<string>(SAMPLE_WORKSPACES[0].id);
-  const [modeView, setModeView] = useState<ModeView>("projects");
+  const [modeView, setModeView] = useState<ModeView>("screenshots");
+  const [activeShotId, setActiveShotId] = useState<string>(PRODUCT_SCREENSHOTS[0].id);
   const [draft, setDraft] = useState("");
   const [cockpitFilter, setCockpitFilter] = useState("");
   const [selectedCmd, setSelectedCmd] = useState("context");
 
   const activeProject = projects.find((p) => p.id === activeId) ?? projects[0];
+  const activeShot = PRODUCT_SCREENSHOTS.find((s) => s.id === activeShotId) ?? PRODUCT_SCREENSHOTS[0];
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,7 +252,18 @@ export function WorkspaceShowcase() {
           </div>
 
           {/* Clean Underline View Switch (No Pill Tabs) */}
-          <div className="flex items-center gap-7 border-b border-[#171916]/14">
+          <div className="flex flex-wrap items-center gap-6 border-b border-[#171916]/14">
+            <button
+              type="button"
+              onClick={() => setModeView("screenshots")}
+              className={`-mb-px border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${
+                modeView === "screenshots"
+                  ? "border-[#126B56] text-[#171916]"
+                  : "border-transparent text-[#6A6E67] hover:text-[#171916]"
+              }`}
+            >
+              Product Screenshots
+            </button>
             <button
               type="button"
               onClick={() => setModeView("projects")}
@@ -208,7 +273,7 @@ export function WorkspaceShowcase() {
                   : "border-transparent text-[#6A6E67] hover:text-[#171916]"
               }`}
             >
-              Projects &amp; Focus
+              Interactive Demo (Simulated)
             </button>
             <button
               type="button"
@@ -283,7 +348,51 @@ export function WorkspaceShowcase() {
 
             {/* Main Interactive Plane */}
             <div className="p-6 sm:p-10 lg:col-span-8">
-              {modeView === "projects" ? (
+              {modeView === "screenshots" ? (
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {PRODUCT_SCREENSHOTS.map((shot) => {
+                        const selected = shot.id === activeShot.id;
+                        return (
+                          <button
+                            key={shot.id}
+                            type="button"
+                            onClick={() => setActiveShotId(shot.id)}
+                            className={`rounded-md border px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${
+                              selected
+                                ? "border-[#62D9B2]/60 bg-[#62D9B2]/15 text-[#62D9B2]"
+                                : "border-white/10 bg-white/[0.03] text-white/65 hover:text-white"
+                            }`}
+                          >
+                            {shot.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="font-mono text-[11px] text-white/50">
+                      Captured from real components · Synthetic fixtures
+                    </span>
+                  </div>
+
+                  <div className="overflow-hidden rounded-xl border border-white/10 bg-[#070709] p-2 sm:p-3">
+                    <Image
+                      src={activeShot.src}
+                      width={activeShot.width}
+                      height={activeShot.height}
+                      alt={activeShot.alt}
+                      className={
+                        activeShot.isMobile
+                          ? "mx-auto h-auto max-h-[520px] w-auto rounded-lg border border-white/10"
+                          : "h-auto w-full rounded-lg border border-white/10 object-cover"
+                      }
+                    />
+                  </div>
+                  <p className="text-xs leading-relaxed text-white/60">
+                    {activeShot.caption}
+                  </p>
+                </div>
+              ) : modeView === "projects" ? (
                 <div className="space-y-8">
                   <div>
                     <div className="flex flex-wrap items-baseline justify-between gap-3">
