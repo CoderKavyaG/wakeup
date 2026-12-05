@@ -23,7 +23,7 @@ export async function GET(request: Request) {
         })
       );
       if (userCheck && !userCheck.githubToken) {
-        const migrateUsername = request.headers.get("x-github-username-migrate") || "coderkavyag";
+        const migrateUsername = request.headers.get("x-github-username-migrate") || null;
         const { encrypt } = await import("@/lib/encryption");
         await safeQuery(
           () => prisma.user.update({
@@ -137,6 +137,9 @@ export async function GET(request: Request) {
         githubUsername: true,
         groqApiKey: true,
         openrouterApiKey: true,
+        aiMode: true,
+        aiProviderPreference: true,
+        aiAllowWorkspaceCode: true,
       }
     });
 
@@ -216,6 +219,13 @@ export async function GET(request: Request) {
       layoutState: finalLayoutState,
       vercel: vercelData,
       ai: {
+        mode: (user?.aiMode === "byok" ? "byok" : "none") as "none" | "byok",
+        providerPreference: (
+          user?.aiProviderPreference === "groq" || user?.aiProviderPreference === "openrouter"
+            ? user.aiProviderPreference
+            : "auto"
+        ) as "auto" | "groq" | "openrouter",
+        allowWorkspaceCode: !!user?.aiAllowWorkspaceCode,
         hasGroqApiKey: !!user?.groqApiKey,
         hasOpenrouterApiKey: !!user?.openrouterApiKey,
       },

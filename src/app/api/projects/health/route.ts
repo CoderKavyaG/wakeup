@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
+import { decrypt } from "@/lib/encryption";
 
 export const dynamic = "force-dynamic";
 
@@ -100,8 +101,9 @@ export async function POST(req: Request) {
         vercelUrl = project.vercelProjectId === "prj_gridlock" ? "https://gridlock.vercel.app" : "https://wakeup.vercel.app";
       } else {
         try {
+          const decryptedVercelToken = decrypt(user.vercelToken);
           const vercelRes = await fetch(`https://api.vercel.com/v9/projects/${project.vercelProjectId}`, {
-            headers: { Authorization: `Bearer ${user.vercelToken}` }
+            headers: { Authorization: `Bearer ${decryptedVercelToken}` }
           });
           if (vercelRes.ok) {
             const data = await vercelRes.json();

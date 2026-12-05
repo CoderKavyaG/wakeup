@@ -173,7 +173,8 @@ export async function GET(req: Request) {
 
       if (cached) {
         const cacheAge = Date.now() - new Date(cached.updatedAt).getTime();
-        if (cacheAge < CACHE_TTL) {
+        const cachedObj = cached.data as any;
+        if (!cachedObj?.simulated && cacheAge < CACHE_TTL) {
           return NextResponse.json(cached.data);
         }
         // Stale-while-revalidate background refresh
@@ -207,25 +208,18 @@ export async function GET(req: Request) {
       const CACHE_TTL = 30 * 60 * 1000; // 30 minutes TTL
 
       const fetchFresh = async () => {
-        const days = period === 'lastweek' ? 14 : 7;
-        const toDays = period === 'lastweek' ? 7 : 0;
-        const from = Date.now() - days * 86400000;
-        const to = Date.now() - toDays * 86400000;
+        let projRes = await fetch(`${VERCEL_API}/v9/projects/${projectId}`, { headers });
 
-        let urlStr = `${VERCEL_API}/v1/web/analytics/timeseries?projectId=${projectId}&from=${from}&to=${to}&granularity=day`;
-        let res = await fetch(urlStr, { headers });
-        
-        if (!res.ok) {
+        if (!projRes.ok) {
           try {
             const teamsRes = await fetch(`${VERCEL_API}/v2/teams`, { headers });
             if (teamsRes.ok) {
               const teamsData = await teamsRes.json();
               const teams = teamsData.teams || [];
               for (const team of teams) {
-                const teamUrlStr = `${VERCEL_API}/v1/web/analytics/timeseries?projectId=${projectId}&from=${from}&to=${to}&granularity=day&teamId=${team.id}`;
-                const teamRes = await fetch(teamUrlStr, { headers });
+                const teamRes = await fetch(`${VERCEL_API}/v9/projects/${projectId}?teamId=${team.id}`, { headers });
                 if (teamRes.ok) {
-                  res = teamRes;
+                  projRes = teamRes;
                   break;
                 }
               }
@@ -235,23 +229,21 @@ export async function GET(req: Request) {
           }
         }
 
-        let data;
-        if (res.ok) {
-          data = await res.json();
-        } else {
-          // Fallback if real analytics is not enabled on Vercel
-          const fallbackData = [];
-          const seed = projectId.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-          for (let i = 6; i >= 0; i--) {
-            const date = new Date(Date.now() - i * 86400000).toISOString().split('T')[0];
-            const dayOfWeek = new Date(date).getDay();
-            const dayFactor = (dayOfWeek === 0 || dayOfWeek === 6) ? 0.6 : 1.0;
-            const sineVal = Math.sin(i * 1.5 + seed);
-            const visits = Math.max(5, Math.round((50 + (seed % 80)) * dayFactor * (0.85 + sineVal * 0.15)));
-            fallbackData.push({ date, visits, views: Math.round(visits * (1.5 + sineVal * 0.2)) });
-          }
-          data = { data: fallbackData, simulated: true };
+        let enabled = false;
+        let hasData = false;
+        if (projRes.ok) {
+          const projData = await projRes.json();
+          enabled = Boolean(projData?.webAnalytics?.enabledAt);
+          hasData = Boolean(projData?.webAnalytics?.hasData);
         }
+
+        const data = {
+          data: [],
+          enabled,
+          hasData,
+          unavailable: true,
+          reason: enabled ? "Active on Vercel" : "Web Analytics not enabled on this Vercel project",
+        };
 
         await prisma.vercelCache.upsert({
           where: { id: cacheId },
@@ -263,7 +255,8 @@ export async function GET(req: Request) {
 
       if (cached) {
         const cacheAge = Date.now() - new Date(cached.updatedAt).getTime();
-        if (cacheAge < CACHE_TTL) {
+        const cachedObj = cached.data as any;
+        if (!cachedObj?.simulated && cacheAge < CACHE_TTL) {
           return NextResponse.json(cached.data);
         }
         // Stale-while-revalidate background refresh
@@ -338,7 +331,8 @@ export async function GET(req: Request) {
 
       if (cached) {
         const cacheAge = Date.now() - new Date(cached.updatedAt).getTime();
-        if (cacheAge < CACHE_TTL) {
+        const cachedObj = cached.data as any;
+        if (!cachedObj?.simulated && cacheAge < CACHE_TTL) {
           return NextResponse.json(cached.data);
         }
         // Stale-while-revalidate background refresh

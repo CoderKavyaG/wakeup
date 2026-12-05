@@ -178,6 +178,8 @@ export function FocusPanelWidget() {
   const [taggedProjectName, setTaggedProjectName] = useState<string | null>(null);
   const [activeDropdownIndex, setActiveDropdownIndex] = useState(0);
   const [isClassifying, setIsClassifying] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
   // Dropdown position
   const [dropdownAbove, setDropdownAbove] = useState(false);
@@ -202,7 +204,9 @@ export function FocusPanelWidget() {
   const allIncomplete = tasks.filter((t) => !t.completed);
   const showingAllTasks = todayTasks.length === 0 && allIncomplete.length > 0;
   const pendingTasks = showingAllTasks ? allIncomplete : todayTasks;
-  const completedTasks = tasks.filter((t) => t.completed && t.dueDate === todayStr);
+  const completedTasks = tasks.filter(
+    (t) => t.completed && (showingAllTasks || t.dueDate === todayStr || !t.dueDate)
+  );
 
   // Mention filtering
   const filteredProjects = projects
@@ -283,8 +287,12 @@ export function FocusPanelWidget() {
     }
 
     const detectedType = overrideType || detectInputType(rawText);
+    const prevText = noteText;
+    const prevProjId = taggedProjectId;
+    const prevProjName = taggedProjectName;
 
     // Reset UI immediately
+    setSubmitError(null);
     setNoteText("");
     setTaggedProjectId(null);
     setTaggedProjectName(null);
@@ -316,9 +324,14 @@ export function FocusPanelWidget() {
           dueDate,
           projectId: projId || undefined,
         });
+        setSavedBanner(projName ? `Saved task to @${projName}` : "Saved task");
+        setTimeout(() => setSavedBanner(null), 2500);
       } else {
         // Save as note (it's not a task)
         const savedNote = await addNote(rawText, projId || undefined);
+
+        setSavedBanner(projName ? `Saved thought to @${projName}` : "Saved thought");
+        setTimeout(() => setSavedBanner(null), 2500);
 
         // Background AI classification for project-tagged notes
         if (projId && savedNote?.id) {
@@ -335,12 +348,15 @@ export function FocusPanelWidget() {
             .catch(() => {});
         }
       }
-    } catch (e) {
-      console.error("Failed to save input", e);
-    } finally {
-      setIsClassifying(false);
       setSelectedDate(todayStr);
       setOverrideType(null);
+    } catch (e) {
+      setNoteText(prevText);
+      setTaggedProjectId(prevProjId);
+      setTaggedProjectName(prevProjName);
+      setSubmitError(e instanceof Error ? e.message : "Failed to save. Please retry.");
+    } finally {
+      setIsClassifying(false);
     }
   };
 
@@ -505,6 +521,11 @@ export function FocusPanelWidget() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {noteText.trim() && !isClassifying && (
+                <span className={`text-[10px] font-mono hidden sm:inline ${hint.color}`}>
+                  {hint.label} · Ctrl↵
+                </span>
+              )}
               {isClassifying && (
                 <div className="flex items-center text-[10px] text-amber-400 gap-1">
                   <Loader2 className="w-3 h-3 animate-spin" /> Saving…
@@ -522,6 +543,28 @@ export function FocusPanelWidget() {
             </div>
           </div>
         </div>
+
+        {(submitError || savedBanner) && (
+          <div
+            className={`mt-2 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono flex items-center justify-between ${
+              submitError
+                ? "bg-red-500/10 border-red-500/25 text-red-400"
+                : "bg-amber-500/10 border-amber-500/20 text-amber-300"
+            }`}
+          >
+            <span>{submitError || savedBanner}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitError(null);
+                setSavedBanner(null);
+              }}
+              className="opacity-60 hover:opacity-100 ml-2"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* @-mention dropdown — smart positioning: above or below */}
         {showMentionMenu && filteredProjects.length > 0 && (
@@ -586,7 +629,10 @@ export function FocusPanelWidget() {
             </Badge>
           </div>
 
-          <ScrollArea className="flex-1 px-4 pb-2 min-h-0 h-full w-full overflow-y-auto">
+          <ScrollArea
+            className="flex-1 px-4 pb-2 min-h-0 h-full w-full overflow-y-auto"
+            style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
+          >
             <div className="space-y-1.5">
               {pendingTasks.length === 0 ? (
                 <div className="py-6 text-center text-xs text-white/20">
@@ -697,7 +743,10 @@ export function FocusPanelWidget() {
             <span className="text-[10px] font-mono text-muted-foreground">{wordCount}w</span>
           </div>
 
-          <ScrollArea className="flex-1 px-4 pb-2 min-h-0 h-full w-full overflow-y-auto">
+          <ScrollArea
+            className="flex-1 px-4 pb-2 min-h-0 h-full w-full overflow-y-auto"
+            style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
+          >
             <div className="space-y-2">
               {notes.filter((n) => !n.projectId).length === 0 ? (
                 <div className="py-6 text-center text-xs text-white/20">

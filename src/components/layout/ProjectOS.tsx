@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { getAgentUrl } from "@/lib/agentClient";
+import { machineConnection } from "@/lib/machineConnection";
 import { motion, AnimatePresence } from "framer-motion";
 import { useProjectStore, Project } from "@/store/useProjectStore";
 import { useNoteStore } from "@/store/useNoteStore";
 import { useProjectOSStore } from "@/store/useProjectOSStore";
 import { useBootstrapStore } from "@/store/useBootstrapStore";
+import { ProjectsPortfolioView } from "./ProjectsPortfolioView";
+import { ProjectControlRoom } from "./ProjectControlRoom";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -52,7 +54,6 @@ import {
 } from "lucide-react";
 import ProjectTasksTab from "./ProjectTasksTab";
 import ProjectOSCommandPalette from "./ProjectOSCommandPalette";
-import ProjectPhysicsBox from "./ProjectPhysicsBox";
 
 const PHASES = [
   { id: 'launched', label: 'Launched', dotColor: 'bg-green-400' },
@@ -62,7 +63,9 @@ const PHASES = [
 ];
 
 const TABS = [
-  { id: 'controlroom', label: 'Control Room' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'ideas', label: 'Ideas' },
   { id: 'media', label: 'Media' },
 ];
 
@@ -81,7 +84,7 @@ function getProjectFaviconUrl(project: Project): string | null {
       const cleanUrl = project.githubUrl.startsWith('http') ? project.githubUrl : `https://${project.githubUrl}`;
       domain = new URL(cleanUrl).hostname;
       if (domain === "github.com") {
-        return `https://icons.duckduckgo.com/ip3/github.com.ico`;
+        return `https://www.google.com/s2/favicons?domain=github.com&sz=32`;
       }
     } catch {
       const match = project.githubUrl.match(/(?:https?:\/\/)?([^/]+)/);
@@ -90,7 +93,7 @@ function getProjectFaviconUrl(project: Project): string | null {
   }
 
   if (domain) {
-    return `https://icons.duckduckgo.com/ip3/${domain}.ico`;
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`;
   }
 
   return null;
@@ -164,72 +167,6 @@ function PhaseBadge({ project }: { project: Project }) {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// ── 1. Overview Tab ──
-function OverviewTab({ project }: { project: Project }) {
-  return (
-    <div className="p-6 space-y-6 max-w-4xl animate-in fade-in duration-300">
-      {/* Overview Cards Grid */}
-      <div className="grid grid-cols-3 gap-5">
-        <div className="bg-white/[0.02] border border-white/[0.05] p-5 rounded-2xl space-y-2 hover:border-white/10 transition-colors">
-          <span className="text-[10px] uppercase tracking-wider text-white/30 font-mono font-semibold">Completion</span>
-          <p className="text-3xl font-extrabold font-mono text-white leading-none">
-            {project.completionPercentage ?? 0}%
-          </p>
-          <div className="w-full bg-white/[0.04] h-1.5 rounded-full overflow-hidden mt-3">
-            <div
-              className="bg-gradient-to-r from-purple-500 to-indigo-500 h-full rounded-full"
-              style={{ width: `${project.completionPercentage ?? 0}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="bg-white/[0.02] border border-white/[0.05] p-5 rounded-2xl space-y-2 hover:border-white/10 transition-colors">
-          <span className="text-[10px] uppercase tracking-wider text-white/30 font-mono font-semibold">Status</span>
-          <div className="flex items-center gap-2 mt-1">
-            <span className={`w-2 h-2 rounded-full ${project.status === "active" ? "bg-green-400" :
-              project.status === "planning" ? "bg-blue-400" :
-                project.status === "completed" ? "bg-purple-400" : "bg-amber-400"
-              }`} />
-            <span className="text-sm font-semibold capitalize text-white/80">{project.status}</span>
-          </div>
-        </div>
-
-        <div className="bg-white/[0.02] border border-white/[0.05] p-5 rounded-2xl space-y-2 hover:border-white/10 transition-colors">
-          <span className="text-[10px] uppercase tracking-wider text-white/30 font-mono font-semibold">Linked Workspace</span>
-          <p className="text-xs font-mono text-white/60 truncate mt-1.5" title={project.folderPath || "Local-only unlinked"}>
-            {project.folderPath || "No local path connected"}
-          </p>
-        </div>
-      </div>
-
-      {/* Architecture & Resume section */}
-      <div className="bg-white/[0.02] border border-white/[0.05] p-6 rounded-2xl space-y-5">
-        <h3 className="text-xs uppercase tracking-wider text-white/40 font-mono font-semibold">Project Intelligence</h3>
-
-        <div className="space-y-5">
-          <div className="space-y-1.5">
-            <span className="text-[10px] text-white/35 font-mono uppercase tracking-wider block">Architecture Overview</span>
-            <p className="text-xs text-white/70 leading-relaxed whitespace-pre-wrap font-sans">
-              {project.architectureNotes || "No architecture notes documented yet."}
-            </p>
-          </div>
-
-          <div className="h-px bg-white/[0.05]" />
-
-          <div className="space-y-1.5">
-            <span className="text-[10px] text-white/35 font-mono uppercase tracking-wider block">Auto-Generated Resume Context</span>
-            <div className="p-3 bg-white/[0.01] border border-white/[0.03] rounded-xl">
-              <p className="text-xs text-white/60 leading-relaxed font-mono italic">
-                {project.resumeBullet ? project.resumeBullet : "Create task list milestones and push code to generate portfolio bullet points."}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
@@ -831,7 +768,8 @@ function IdeaCanvasView({ project }: { project: Project }) {
       });
 
       if (!res.ok || !res.body) {
-        spawnNote("AI unavailable. Please check API configuration.", 250, 250);
+        const errData = await res.json().catch(() => ({}));
+        spawnNote(errData.error || "AI unavailable. Please check AI Settings.", 250, 250);
         setAiLoading(false);
         return;
       }
@@ -1282,40 +1220,34 @@ function IdeasTab({ project }: { project: Project }) {
       });
 
       if (!res.ok || !res.body) {
-        setAiResponse('AI unavailable — check your GROQ_API_KEY or OPENROUTER_API_KEY.');
+        const errData = await res.json().catch(() => ({}));
+        setAiResponse(errData.error || "AI unavailable. Check AI Settings.");
+        setAiLoading(false);
+        return;
+      }
+
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        const data = await res.json();
+        setAiResponse(data.result || data.response || data.error || "No response.");
         setAiLoading(false);
         return;
       }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let fullText = '';
+      let fullText = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value);
-        // Parse SSE data lines
-        const lines = chunk.split('\n');
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6);
-            if (data === '[DONE]') continue;
-            try {
-              const parsed = JSON.parse(data);
-              const token = parsed.choices?.[0]?.delta?.content || '';
-              fullText += token;
-              setAiResponse(fullText);
-            } catch {
-              // Plain text stream
-              fullText += data;
-              setAiResponse(fullText);
-            }
-          } else if (line.trim() && !line.startsWith(':') && !line.startsWith('event:')) {
-            fullText += line;
-            setAiResponse(fullText);
-          }
-        }
+        const chunk = decoder.decode(value, { stream: true });
+        fullText += chunk;
+        setAiResponse(fullText);
+      }
+
+      if (!fullText.trim()) {
+        setAiResponse("AI provider returned an empty response.");
       }
     } catch (e) {
       setAiResponse('Failed to reach AI endpoint.');
@@ -1818,789 +1750,8 @@ function MediaVaultTab({ project }: { project: Project }) {
   );
 }
 
-// ── 4. Brain Dump Tab ──
-function BrainDumpTab({ project }: { project: Project }) {
-  const [notes, setNotes] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [newNote, setNewNote] = useState("");
-
-  const fetchNotes = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/notes?projectId=${project.id}`);
-      if (res.ok) setNotes(await res.json());
-    } catch (e) { }
-    finally { setLoading(false); }
-  };
-
-  useEffect(() => {
-    fetchNotes();
-  }, [project.id]);
-
-  const addNote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNote.trim()) return;
-
-    try {
-      const res = await fetch(`/api/notes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: newNote.trim(), projectId: project.id })
-      });
-      if (res.ok) {
-        const created = await res.json();
-        setNotes(prev => [created, ...prev]);
-        setNewNote("");
-      }
-    } catch (e) { }
-  };
-
-  const deleteNote = async (noteId: string) => {
-    if (!confirm("Delete this note?")) return;
-    try {
-      const res = await fetch(`/api/notes?id=${noteId}`, { method: "DELETE" });
-      if (res.ok) {
-        setNotes(prev => prev.filter(n => n.id !== noteId));
-      }
-    } catch (e) { }
-  };
-
-  return (
-    <div className="p-6 space-y-6 max-w-4xl">
-      <form onSubmit={addNote} className="flex gap-2 bg-[#121217] border border-white/[0.04] p-3 rounded-xl">
-        <Input
-          value={newNote}
-          onChange={e => setNewNote(e.target.value)}
-          placeholder="Enter a code memo or feature bug note..."
-          className="flex-1 h-9 bg-black/40 border-white/10 text-xs text-white placeholder-white/20 rounded-lg focus-visible:ring-primary/20"
-        />
-        <Button type="submit" size="sm" className="h-9 px-4 bg-white text-black hover:bg-white/90 font-medium text-xs rounded-lg">
-          Save Note
-        </Button>
-      </form>
-
-      {loading ? (
-        <div className="text-center text-xs text-white/30 py-8">Loading notes...</div>
-      ) : notes.length === 0 ? (
-        <div className="text-center text-xs text-white/20 py-12">Empty brain dump. Tag notes in the Focus Panel using @{project.name}.</div>
-      ) : (
-        <div className="grid grid-cols-2 gap-4">
-          {notes.map((note) => (
-            <div key={note.id} className="p-4 bg-[#121217] border border-white/[0.04] rounded-xl flex flex-col justify-between h-32 group relative">
-              <p className="text-xs text-white/70 leading-relaxed font-sans line-clamp-3 overflow-hidden whitespace-pre-wrap">{note.content}</p>
-              <div className="flex justify-between items-center mt-3 pt-2 border-t border-white/[0.02]">
-                <span className="text-[9px] text-white/25 font-mono">{timeAgo(note.createdAt)}</span>
-                <Button variant="ghost" size="icon" className="w-6 h-6 text-white/35 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2" onClick={() => deleteNote(note.id)}>
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── 5. Project Tasks Tab ──
 // Imported from ./ProjectTasksTab
-
-// ── 6. Control Room Tab ──
-function ControlRoomTab({ project }: { project: Project }) {
-  const vercel = useBootstrapStore(s => s.vercel);
-  const setVercelToken = useBootstrapStore(s => s.setVercelToken);
-  const removeVercelToken = useBootstrapStore(s => s.removeVercelToken);
-  const updateProject = useProjectStore(s => s.updateProject);
-
-  const [tokenInput, setTokenInput] = useState("");
-  const [configuringToken, setConfiguringToken] = useState(false);
-
-  const [deployments, setDeployments] = useState<any[]>([]);
-  const [deploymentsLoading, setDeploymentsLoading] = useState(false);
-  const [weeklyVisits, setWeeklyVisits] = useState<number[]>([]);
-  const [totalVisits, setTotalVisits] = useState(0);
-  const [maxVisits, setMaxVisits] = useState(1);
-  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
-
-  const [projectLinks, setProjectLinks] = useState<any[]>([]);
-  const [linksLoading, setLinksLoading] = useState(false);
-  const [pingingLinks, setPingingLinks] = useState(false);
-
-  const [newLinkUrl, setNewLinkUrl] = useState("");
-  const [newLinkLabel, setNewLinkLabel] = useState("");
-  const [newLinkType, setNewLinkType] = useState("other");
-  const [creatingLink, setCreatingLink] = useState(false);
-  const [justAdded, setJustAdded] = useState(false);
-
-  const [showAddLinkForm, setShowAddLinkForm] = useState(false);
-
-  // Redesigned deck state fields
-  const [gitInfo, setGitInfo] = useState<{ branch: string; commit: string } | null>(null);
-  const [gitLoading, setGitLoading] = useState(false);
-  const [npmScripts, setNpmScripts] = useState<Record<string, string>>({});
-  const [scriptsLoading, setScriptsLoading] = useState(false);
-  const [runningScript, setRunningScript] = useState<string | null>(null);
-  const [visitsError, setVisitsError] = useState<string | null>(null);
-
-  const fetchDeploymentsAndVisits = () => {
-    if (!project.vercelProjectId) return;
-    setDeploymentsLoading(true);
-    fetch(`/api/vercel?type=deployments&vercelProjectId=${project.vercelProjectId}`)
-      .then(r => r.json())
-      .then(data => {
-        setDeployments(data.deployments || []);
-        setDeploymentsLoading(false);
-      })
-      .catch(() => setDeploymentsLoading(false));
-
-    if (!vercel?.analytics?.[project.id] || vercel.analytics[project.id].error) {
-      fetch(`/api/vercel?type=analytics&projectId=${project.vercelProjectId}`)
-        .then(async r => {
-          if (!r.ok) {
-            const errData = await r.json().catch(() => ({}));
-            throw new Error(errData.error || "Unable to fetch the right visits from Vercel");
-          }
-          return r.json();
-        })
-        .then(data => {
-          if (data.error) throw new Error(data.error);
-          const rawVisits = data.data?.map((d: any) => d.visits ?? d.views ?? 0) || [];
-          const visits = [...Array(7)].map((_, i) => rawVisits[i] ?? 0);
-          setWeeklyVisits(visits);
-          setTotalVisits(visits.reduce((a, b) => a + b, 0));
-          setMaxVisits(Math.max(...visits, 1));
-          setVisitsError(null);
-        })
-        .catch(() => {
-          setWeeklyVisits([0, 0, 0, 0, 0, 0, 0]);
-          setTotalVisits(0);
-          setMaxVisits(1);
-          setVisitsError("Unable to fetch the right visits from Vercel");
-        });
-    }
-  };
-
-  const fetchLinks = async () => {
-    setLinksLoading(true);
-    try {
-      const res = await fetch(`/api/projects/${project.id}/links`);
-      const data = await res.json();
-      setProjectLinks(Array.isArray(data) ? data : []);
-    } catch (e) { }
-    finally { setLinksLoading(false); }
-  };
-
-  useEffect(() => {
-    if (project.vercelProjectId) {
-      if (vercel?.analytics?.[project.id]) {
-        const cached = vercel.analytics[project.id];
-        if (cached.error) {
-          setVisitsError(cached.error);
-          setWeeklyVisits([0, 0, 0, 0, 0, 0, 0]);
-          setTotalVisits(0);
-          setMaxVisits(1);
-        } else {
-          const rawVisits = cached.data?.map((d: any) => d.visits ?? d.views ?? 0) || [];
-          const visits = [...Array(7)].map((_, i) => rawVisits[i] ?? 0);
-          setWeeklyVisits(visits);
-          setTotalVisits(visits.reduce((a, b) => a + b, 0));
-          setMaxVisits(Math.max(...visits, 1));
-          setVisitsError(null);
-        }
-      }
-      fetchDeploymentsAndVisits();
-    } else {
-      setWeeklyVisits([]);
-      setTotalVisits(0);
-      setMaxVisits(1);
-      setVisitsError(null);
-    }
-    fetchLinks();
-  }, [project.id, project.vercelProjectId]);
-
-  // Fetch Git branch/commit and NPM scripts on folder path change
-  useEffect(() => {
-    if (project.folderPath) {
-      setGitLoading(true);
-      fetch(`/api/machine/git?path=${encodeURIComponent(project.folderPath)}`)
-        .then(r => r.json())
-        .then(data => {
-          setGitInfo(data);
-          setGitLoading(false);
-        })
-        .catch(() => setGitLoading(false));
-
-      setScriptsLoading(true);
-      fetch(`/api/machine/npm-scripts?path=${encodeURIComponent(project.folderPath)}`)
-        .then(r => r.json())
-        .then(data => {
-          setNpmScripts(data.scripts || {});
-          setScriptsLoading(false);
-        })
-        .catch(() => setScriptsLoading(false));
-    } else {
-      setGitInfo(null);
-      setNpmScripts({});
-    }
-  }, [project.folderPath, project.id]);
-
-
-
-  const runNpmScript = async (scriptName: string) => {
-    if (!project.folderPath) return;
-    setRunningScript(scriptName);
-    try {
-      const res = await fetch("/api/machine/run-npm-script", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: project.folderPath, script: scriptName })
-      });
-      if (!res.ok) throw new Error("Failed to start script execution");
-    } catch (err: any) {
-      alert(err.message);
-    } finally {
-      setTimeout(() => setRunningScript(null), 1000);
-    }
-  };
-
-  const pingLinks = async () => {
-    if (projectLinks.length === 0) return;
-    setPingingLinks(true);
-    try {
-      await Promise.all(
-        projectLinks.map(async (link) => {
-          try {
-            const res = await fetch(`/api/projects/${project.id}/links/ping?linkId=${link.id}`, { method: "POST" });
-            if (res.ok) {
-              const data = await res.json();
-              if (Array.isArray(data) && data[0]) {
-                const updatedLink = data[0];
-                setProjectLinks(prev => prev.map(l => l.id === updatedLink.id ? updatedLink : l));
-              }
-            }
-          } catch (e) { }
-        })
-      );
-    } catch (e) { }
-    finally { setPingingLinks(false); }
-  };
-
-  const submitNewLink = async () => {
-    if (!newLinkUrl || !newLinkLabel) return;
-    setCreatingLink(true);
-    try {
-      let urlToSubmit = newLinkUrl;
-      if (!urlToSubmit.startsWith('http')) {
-        urlToSubmit = 'https://' + urlToSubmit;
-      }
-      const res = await fetch(`/api/projects/${project.id}/links`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: urlToSubmit, label: newLinkLabel, type: newLinkType })
-      });
-      if (res.ok) {
-        fetchLinks();
-        setNewLinkUrl("");
-        setNewLinkLabel("");
-        setNewLinkType("other");
-        setJustAdded(true);
-        setTimeout(() => setJustAdded(false), 2000);
-        setShowAddLinkForm(false);
-      }
-    } catch (e) { }
-    finally { setCreatingLink(false); }
-  };
-
-  const deleteLink = async (linkId: string) => {
-    try {
-      const res = await fetch(`/api/projects/${project.id}/links/${linkId}`, {
-        method: "DELETE"
-      });
-      if (res.ok) {
-        setProjectLinks(prev => prev.filter(l => l.id !== linkId));
-      }
-    } catch (e) { }
-  };
-
-  const mapVercelProject = async (vercelProjId: string) => {
-    try {
-      const vp = vercel?.projects?.find((p: any) => p.id === vercelProjId);
-      let alias = "";
-      if (vp) {
-        const rawAlias = vp.targets?.production?.alias?.[0] || vp.alias?.[0] || vp.latestDeployments?.[0]?.url;
-        if (rawAlias) {
-          alias = rawAlias.startsWith("http") ? rawAlias : `https://${rawAlias}`;
-        }
-      }
-
-      if (!alias && vercelProjId) {
-        if (vercelProjId === "prj_wakeup") alias = "https://wakeup.vercel.app";
-        if (vercelProjId === "prj_gridlock") alias = "https://gridlock.vercel.app";
-      }
-
-      const updates: Partial<Project> = { vercelProjectId: vercelProjId };
-      if (alias) {
-        updates.liveUrl = alias;
-      }
-
-      await updateProject(project.id, updates);
-    } catch (e) { }
-  };
-
-  const handleConnectVercel = async () => {
-    if (!tokenInput.trim()) return;
-    setConfiguringToken(true);
-    try {
-      await setVercelToken(tokenInput.trim());
-      setTokenInput("");
-    } catch (err: any) {
-      alert(err.message || "Failed to configure Vercel token");
-    } finally {
-      setConfiguringToken(false);
-    }
-  };
-
-  return (
-    <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 max-w-7xl mx-auto h-full min-h-0 select-none animate-in fade-in duration-300">
-      {/* Left Column (col-span-3) - Config & Integrations */}
-      <div className="lg:col-span-3 flex flex-col space-y-4 h-full overflow-y-auto custom-scrollbar pr-0.5 min-h-0">
-
-        {/* Vercel Token Configuration (when no token) */}
-        {!vercel?.hasToken && (
-          <div className="bg-[#121217]/60 border border-white/[0.08] backdrop-blur-md p-4 rounded-2xl flex flex-col space-y-3 shadow-sm animate-in fade-in duration-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-purple-400">
-                <Globe className="w-3.5 h-3.5" />
-                <h4 className="text-[10px] uppercase font-mono tracking-widest font-bold">Vercel Integration</h4>
-              </div>
-              <a
-                href="https://vercel.com/account/settings/tokens#tokens"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[9px] font-mono text-purple-400 hover:text-purple-300 hover:underline flex items-center gap-1 transition-colors"
-              >
-                <span>vercel.com/tokens</span>
-                <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            </div>
-
-            <p className="text-[11px] text-white/50 leading-relaxed font-sans">
-              Connect your Vercel account to view deployments, active links, and traffic analytics.
-            </p>
-
-            <div className="space-y-2.5 pt-1">
-              <div className="space-y-1">
-                <span className="text-[9px] text-white/30 font-mono font-bold uppercase tracking-widest block">Vercel API Token</span>
-                <input
-                  type="password"
-                  placeholder="Paste sec_... or vcp_..."
-                  value={tokenInput}
-                  onChange={e => setTokenInput(e.target.value)}
-                  className="w-full h-8 bg-white/[0.02] border border-white/[0.08] rounded-xl text-xs text-white px-2.5 focus:outline-none focus:border-purple-500/40 font-mono transition-all"
-                />
-              </div>
-              <button
-                onClick={handleConnectVercel}
-                disabled={configuringToken || !tokenInput.trim()}
-                className="w-full py-2 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 hover:text-purple-200 transition-all text-[11px] font-mono font-bold uppercase tracking-wider border border-purple-500/20 hover:border-purple-500/30 cursor-pointer text-center disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
-              >
-                {configuringToken ? "Connecting..." : "Configure Vercel Token"}
-              </button>
-            </div>
-
-            {/* Quick steps guide */}
-            <div className="p-2.5 bg-white/[0.02] border border-white/[0.04] rounded-xl flex flex-col gap-1 text-[9px] font-mono text-white/40 leading-relaxed">
-              <div className="text-[9px] font-bold text-white/60 uppercase tracking-wider">How to get a token:</div>
-              <div className="flex items-start gap-1">
-                <span className="text-purple-400 font-bold shrink-0">1.</span>
-                <span>Open <a href="https://vercel.com/account/settings/tokens#tokens" target="_blank" rel="noopener noreferrer" className="text-white/70 underline hover:text-white">vercel.com/account/settings/tokens#tokens</a></span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-purple-400 font-bold shrink-0">2.</span>
-                <span>Click <strong>Create Token</strong> → Scope: <strong>Full Account</strong></span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-purple-400 font-bold shrink-0">3.</span>
-                <span>Expiration: Select <strong>No Expiration</strong> (or your preferred date)</span>
-              </div>
-              <div className="flex items-start gap-1">
-                <span className="text-purple-400 font-bold shrink-0">4.</span>
-                <span>Click <strong>Create</strong> and paste here.</span>
-              </div>
-            </div>
-          </div>
-        )}
-        
-        {/* Workspace Connection Hub (when empty) */}
-        {!project.folderPath && !project.vercelProjectId && (
-          <div className="bg-white/[0.02] border border-white/[0.06] p-4 rounded-2xl space-y-3 shadow-sm">
-            <div className="flex items-center gap-1.5 text-amber-400">
-              <AlertCircle className="w-3.5 h-3.5" />
-              <h4 className="text-[10px] uppercase font-mono tracking-widest font-bold">Workspace Connection</h4>
-            </div>
-            <p className="text-[11px] text-white/50 leading-relaxed font-sans">
-              This project is currently local-only. Configure your workspace directories or deploy on Vercel to unlock stats, automated commits, and deployment tracking.
-            </p>
-            <div className="space-y-2 pt-1">
-              <button
-                onClick={() => {
-                  alert("Click the Gear icon ⚙️ in the top header to configure local workspace path or GitHub repositories.");
-                }}
-                className="w-full py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-all text-[10px] font-mono font-bold uppercase tracking-wider border border-white/10 hover:border-white/20 cursor-pointer text-center"
-              >
-                Configure Settings
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Command Deck Card */}
-        {project.folderPath && (
-          <div className="bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm p-4 rounded-2xl flex flex-col space-y-3 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-amber-400" />
-                <h4 className="text-[10px] uppercase font-mono tracking-widest text-white/40 font-bold">Command Deck</h4>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              <div className="p-2.5 bg-white/[0.01] border border-white/[0.03] rounded-xl flex items-center gap-2">
-                <GitBranch className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <span className="text-[8px] font-bold text-white/30 uppercase tracking-wider block font-mono">Branch</span>
-                  {gitLoading ? (
-                    <span className="text-[10px] text-white/40 font-mono animate-pulse">Reading...</span>
-                  ) : gitInfo?.branch ? (
-                    <span className="text-[11px] font-mono font-bold text-white/85 truncate block">{gitInfo.branch}</span>
-                  ) : (
-                    <span className="text-[10px] text-white/20 italic">No git branch</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="p-2.5 bg-white/[0.01] border border-white/[0.03] rounded-xl flex items-center gap-2">
-                <Code2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <span className="text-[8px] font-bold text-white/30 uppercase tracking-wider block font-mono">Commit</span>
-                  {gitLoading ? (
-                    <span className="text-[10px] text-white/40 font-mono animate-pulse">Reading...</span>
-                  ) : gitInfo?.commit ? (
-                    <span className="text-[11px] font-mono text-white/70 truncate block" title={gitInfo.commit}>{gitInfo.commit}</span>
-                  ) : (
-                    <span className="text-[10px] text-white/20 italic">No commit history</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Vercel Analytics & Recent Builds Card */}
-        {vercel?.hasToken && project.vercelProjectId && (
-          <div className="bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm p-4 rounded-2xl flex flex-col space-y-3.5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-amber-400" />
-                <h4 className="text-[10px] uppercase font-mono tracking-widest text-white/40 font-bold">Vercel Analytics</h4>
-              </div>
-              <button
-                onClick={async () => {
-                  if (confirm("Are you sure you want to unlink this project from Vercel? This will remove deployment metrics and analytics for this project.")) {
-                    try {
-                      await updateProject(project.id, { vercelProjectId: "" });
-                    } catch (e) {
-                      alert("Failed to unlink project");
-                    }
-                  }
-                }}
-                className="text-[9px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded bg-white/5 border border-white/10 hover:bg-white/10 hover:text-red-400 text-white/50 transition-all cursor-pointer"
-                title="Unlink from Vercel project"
-              >
-                Unlink
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/[0.01] border border-white/[0.03] relative min-h-[50px]">
-                <div>
-                  <span className="text-[8px] font-bold uppercase text-white/30 tracking-wider">Weekly Traffic</span>
-                  {visitsError ? (
-                    <p className="text-[9px] text-amber-500/80 font-mono mt-0.5 font-semibold leading-snug">{visitsError}</p>
-                  ) : (
-                    <p className="text-sm font-bold font-mono text-white mt-0.5">{totalVisits} visits</p>
-                  )}
-                </div>
-                {!visitsError && weeklyVisits.length > 0 && (
-                  <div className="h-8 flex items-end gap-0.5 select-none relative">
-                    {weeklyVisits.map((v, idx) => {
-                      const daysAgo = 6 - idx;
-                      let dayLabel = `${daysAgo}d ago`;
-                      if (daysAgo === 0) dayLabel = "Today";
-                      else if (daysAgo === 1) dayLabel = "Yesterday";
-
-                      return (
-                        <div
-                          key={idx}
-                          onMouseEnter={() => setHoveredBarIndex(idx)}
-                          onMouseLeave={() => setHoveredBarIndex(null)}
-                          style={{ height: `${Math.max(15, Math.round((v / maxVisits) * 100))}%` }}
-                          className="w-2 bg-gradient-to-t from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 rounded-t transition-all duration-300 cursor-pointer relative"
-                        >
-                          {hoveredBarIndex === idx && (
-                            <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 bg-[#121217] border border-white/10 px-2 py-1 rounded shadow-xl pointer-events-none text-center min-w-[70px]">
-                              <div className="text-[9px] font-bold text-white/90 whitespace-nowrap">{dayLabel}</div>
-                              <div className="text-[10px] font-mono font-bold text-amber-400 whitespace-nowrap">{v} visits</div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-[8px] font-bold uppercase text-white/30 tracking-wider block font-mono">Recent Builds</span>
-                {deploymentsLoading ? (
-                  <p className="text-[9px] text-white/30 animate-pulse font-mono py-0.5">Fetching...</p>
-                ) : deployments.length === 0 ? (
-                  <p className="text-[9px] text-white/20 italic py-0.5">No builds found.</p>
-                ) : (
-                  <div className="space-y-1 max-h-[85px] overflow-y-auto pr-0.5 custom-scrollbar">
-                    {deployments.slice(0, 2).map((dep: any) => {
-                      const isReady = dep.state === "READY";
-                      const isError = dep.state === "ERROR" || dep.state === "FAILED";
-                      return (
-                        <div key={dep.uid} className="flex items-center justify-between p-1.5 rounded-lg bg-white/[0.01] border border-white/[0.03] text-[10px] text-white/60 hover:bg-white/[0.02] transition-colors">
-                          <span className="truncate flex-1 pr-2 font-mono text-white/80">{dep.meta?.githubCommitMessage || dep.name || "Deploy"}</span>
-                          <span className={`text-[7px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.2 rounded ${isReady ? "bg-green-500/10 text-green-400 border border-green-500/20" :
-                              isError ? "bg-red-500/10 text-red-400 border border-red-500/20" :
-                                "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                            }`}>
-                            {dep.state.toLowerCase()}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Vercel Unlinked Connection Selection Card */}
-        {vercel?.hasToken && !project.vercelProjectId && (
-          <div className="bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm p-4 rounded-2xl flex flex-col space-y-3 shadow-sm">
-            <div className="flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-amber-400" />
-              <h4 className="text-[10px] uppercase font-mono tracking-widest text-white/40 font-bold">Vercel Connection</h4>
-            </div>
-            <p className="text-[10px] text-white/50 leading-normal">
-              Connect a Vercel project to load traffic metrics.
-            </p>
-            {(!vercel?.projects || vercel.projects.length === 0) && (
-              <p className="text-[9px] text-amber-500/80 font-mono leading-relaxed bg-amber-500/5 border border-amber-500/10 p-2 rounded-lg">
-                ⚠️ No projects found on this Vercel account. Ensure your token has access to the correct scope/team.
-              </p>
-            )}
-            <select
-              onChange={e => mapVercelProject(e.target.value)}
-              className="w-full h-8 bg-white/[0.02] border border-white/[0.08] rounded-xl text-xs text-white px-2 focus:outline-none focus:border-amber-500/40 cursor-pointer font-semibold transition-all"
-            >
-              <option value="" className="bg-[#0f0f11]">Select Project...</option>
-              {vercel?.projects?.map((vp: any) => (
-                <option key={vp.id} value={vp.id} className="bg-[#0f0f11]">{vp.name}</option>
-              ))}
-            </select>
-            <button
-              onClick={async () => {
-                if (confirm("Are you sure you want to disconnect Vercel? This will clear the configured token and local cache.")) {
-                  try {
-                    await removeVercelToken();
-                  } catch (err: any) {
-                    alert(err.message || "Failed to disconnect");
-                  }
-                }
-              }}
-              className="w-full py-1 text-[10px] uppercase font-mono tracking-wider font-semibold rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-all border border-red-500/10 cursor-pointer text-center mt-1"
-            >
-              Disconnect Vercel
-            </button>
-          </div>
-        )}
-
-        {/* NPM Scripts Card */}
-        {project.folderPath && Object.keys(npmScripts).length > 0 && (
-          <div className="bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm p-4 rounded-2xl flex flex-col space-y-3 shadow-sm">
-            <div className="flex items-center gap-1.5">
-              <Terminal className="w-3.5 h-3.5 text-amber-400" />
-              <h4 className="text-[10px] uppercase font-mono tracking-widest text-white/40 font-bold">NPM Scripts</h4>
-            </div>
-
-            {scriptsLoading ? (
-              <p className="text-[10px] text-white/30 animate-pulse font-mono py-1">Loading...</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                {Object.keys(npmScripts).slice(0, 6).map(scriptName => (
-                  <button
-                    key={scriptName}
-                    onClick={() => runNpmScript(scriptName)}
-                    className="px-2 py-1.5 rounded-lg text-[9px] font-mono text-left bg-white/[0.01] border border-white/[0.04] text-white/70 hover:bg-amber-500/5 hover:border-amber-500/20 hover:text-amber-400 transition-all cursor-pointer flex items-center justify-between"
-                  >
-                    <span className="truncate mr-1">{scriptName}</span>
-                    <Play className="w-2 h-2 text-amber-500/50 shrink-0" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Infrastructure Registry Card */}
-        <div className="bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm p-4 rounded-2xl flex flex-col space-y-3 shadow-sm">
-          <div className="flex items-center justify-between border-b border-white/[0.04] pb-1.5">
-            <div className="flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-amber-400" />
-              <h4 className="text-[10px] uppercase font-mono tracking-widest text-white/40 font-bold">Infrastructure Registry</h4>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                className="text-[9px] px-1.5 py-0.5 rounded bg-transparent border border-white/10 hover:bg-white/5 text-white/50 cursor-pointer font-bold uppercase tracking-wider"
-                onClick={pingLinks}
-                disabled={pingingLinks}
-              >
-                {pingingLinks ? "..." : "Ping"}
-              </button>
-              <button
-                className={`text-[9px] px-1.5 py-0.5 rounded cursor-pointer font-bold uppercase tracking-wider ${showAddLinkForm ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' : 'bg-transparent border-white/10 text-white/50 hover:bg-white/5'}`}
-                onClick={() => setShowAddLinkForm(!showAddLinkForm)}
-              >
-                {showAddLinkForm ? "✕" : "+"}
-              </button>
-            </div>
-          </div>
-
-          {/* Collapsible Add Form */}
-          {showAddLinkForm && (
-            <div className="p-2.5 bg-white/[0.01] border border-white/[0.04] rounded-xl space-y-2.5 text-[11px] animate-in slide-in-from-top-1 duration-150">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <span className="text-[8px] text-white/30 font-bold uppercase tracking-wider font-mono">Label</span>
-                  <Input
-                    value={newLinkLabel}
-                    onChange={e => setNewLinkLabel(e.target.value)}
-                    placeholder="Database"
-                    className="h-7 bg-[#07070a] border border-white/[0.08] text-[10px] text-white rounded-lg px-2 placeholder:text-white/20"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[8px] text-white/30 font-bold uppercase tracking-wider font-mono">Type</span>
-                  <select
-                    value={newLinkType}
-                    onChange={e => setNewLinkType(e.target.value)}
-                    className="w-full h-7 bg-[#07070a] border border-white/[0.08] rounded-lg text-[10px] text-white px-1.5 cursor-pointer outline-none"
-                  >
-                    <option value="frontend">Frontend</option>
-                    <option value="backend">Backend</option>
-                    <option value="database">Database</option>
-                    <option value="storage">Storage</option>
-                    <option value="monitoring">Monitoring</option>
-                    <option value="logs">Logs</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <span className="text-[8px] text-white/30 font-bold uppercase tracking-wider font-mono">URL</span>
-                <div className="flex gap-1.5">
-                  <Input
-                    value={newLinkUrl}
-                    onChange={e => setNewLinkUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="h-7 bg-[#07070a] border border-white/[0.08] text-[10px] text-white rounded-lg flex-1 px-2 placeholder:text-white/20"
-                  />
-                  <Button
-                    size="sm"
-                    onClick={submitNewLink}
-                    disabled={creatingLink || !newLinkUrl || !newLinkLabel}
-                    className="h-7 text-[10px] font-bold rounded-lg px-2 bg-white text-black hover:bg-white/90"
-                  >
-                    {creatingLink ? "..." : "Save"}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Link Registry Items */}
-          {linksLoading ? (
-            <p className="text-[9px] text-white/30 text-center py-2 font-mono">Loading...</p>
-          ) : projectLinks.length === 0 ? (
-            <p className="text-[9px] text-white/20 text-center py-2 italic">No registry links added.</p>
-          ) : (
-            <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-0.5 custom-scrollbar">
-              {projectLinks.map((link) => (
-                <div key={link.id} className="p-2 rounded-lg bg-white/[0.01] border border-white/[0.04] flex items-center justify-between gap-2 group hover:border-white/10 hover:bg-white/[0.02] transition-all">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className={`h-1.5 w-1.5 rounded-full ${!link.lastPinged || link.lastStatus === null ? 'bg-white/30' :
-                      (link.lastStatus >= 200 && link.lastStatus < 300) ? 'bg-green-400' : 'bg-red-400'
-                      } shrink-0`}></span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <p className="text-[11px] font-semibold text-white/80 truncate leading-none">{link.label}</p>
-                        <span className="text-[7px] uppercase tracking-wider px-1 py-0.2 rounded bg-white/[0.03] text-white/30 border border-white/5 font-mono">
-                          {link.type}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      className="w-5 h-5 text-white/40 hover:text-white hover:bg-white/5 inline-flex items-center justify-center rounded border border-white/5"
-                    >
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="w-5 h-5 text-white/40 hover:text-red-400 hover:bg-red-500/10 rounded"
-                      onClick={() => deleteLink(link.id)}
-                    >
-                      <Trash2 className="w-2.5 h-2.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-      </div>
-
-      {/* Center Column: Project Tasks (col-span-4) */}
-      <div className="lg:col-span-4 bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm p-4 rounded-2xl flex flex-col space-y-4 overflow-hidden h-full min-h-0">
-        <div className="flex items-center gap-1.5 border-b border-white/[0.04] pb-2 flex-shrink-0 select-none">
-          <CheckSquare className="w-4 h-4 text-amber-400" />
-          <h4 className="text-xs uppercase font-mono tracking-widest text-white/40 font-bold">Project Tasks</h4>
-        </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar pr-0.5 animate-in fade-in duration-200">
-          <ProjectTasksTab project={project} isNested={true} />
-        </div>
-      </div>
-
-      {/* Right Column: Ideas Kanban Board (col-span-5) */}
-      <div className="lg:col-span-5 bg-[#121217]/40 border border-white/[0.06] backdrop-blur-sm rounded-2xl flex flex-col overflow-hidden h-full min-h-0">
-        <IdeasTab project={project} />
-      </div>
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────
 // Main Overlay Component
@@ -2645,19 +1796,7 @@ function ProjectIcon({ project, className = "w-3.5 h-3.5", isLarge = false }: { 
     }
 
     if (domain) {
-      if (domain === "github.com") {
-        setImgSrc("https://icons.duckduckgo.com/ip3/github.com.ico");
-      } else if (project.liveUrl) {
-        const cleanUrl = project.liveUrl.startsWith('http') ? project.liveUrl : `https://${project.liveUrl}`;
-        try {
-          const origin = new URL(cleanUrl).origin;
-          setImgSrc(`${origin}/favicon.ico`);
-        } catch {
-          setImgSrc(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
-        }
-      } else {
-        setImgSrc(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
-      }
+      setImgSrc(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`);
     } else {
       setImgSrc(null);
     }
@@ -2665,25 +1804,7 @@ function ProjectIcon({ project, className = "w-3.5 h-3.5", isLarge = false }: { 
   }, [project.liveUrl, project.githubUrl]);
 
   const handleImageError = () => {
-    if (imgSrc && !imgSrc.includes("duckduckgo.com") && !imgSrc.includes("google.com")) {
-      let domain = "";
-      if (project.liveUrl) {
-        try {
-          const cleanUrl = project.liveUrl.startsWith('http') ? project.liveUrl : `https://${project.liveUrl}`;
-          domain = new URL(cleanUrl).hostname;
-        } catch {
-          const match = project.liveUrl.match(/(?:https?:\/\/)?([^/]+)/);
-          if (match) domain = match[1];
-        }
-      }
-      if (domain) {
-        setImgSrc(`https://icons.duckduckgo.com/ip3/${domain}.ico`);
-      } else {
-        setImgError(true);
-      }
-    } else {
-      setImgError(true);
-    }
+    setImgError(true);
   };
 
   if (imgSrc && !imgError) {
@@ -2740,7 +1861,8 @@ interface ProjectFormModalProps {
 }
 
 function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSaveSuccess }: ProjectFormModalProps) {
-  const { projects, addProject, updateProject } = useProjectStore();
+  const { projects, addProject, updateProject, deleteProject } = useProjectStore();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Form state
   const [name, setName] = useState("");
@@ -2752,6 +1874,12 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
   const [githubUrl, setGithubUrl] = useState("");
   const [liveUrl, setLiveUrl] = useState("");
   const [folderPath, setFolderPath] = useState("");
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [autoFillPreview, setAutoFillPreview] = useState<{
+    faviconUrl?: string | null;
+    ogImageUrl?: string | null;
+    techStack?: string[];
+  } | null>(null);
 
   // Idea fields
   const [confidenceLevel, setConfidenceLevel] = useState<number>(3);
@@ -2806,16 +1934,45 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
         setSelectedRepo(null);
         setLocalPathInput("");
         setLocalScanStep("pick");
+        setAutoFillPreview(null);
       }
     }
   }, [isOpen, projectToEdit, defaultPhase]);
+
+  const handleAutoFillFromUrl = async () => {
+    if (!githubUrl.trim() && !liveUrl.trim()) return;
+    setAutoFilling(true);
+    try {
+      const res = await fetch("/api/projects/preview-metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          githubUrl: githubUrl.trim() || undefined,
+          liveUrl: liveUrl.trim() || undefined,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (!name.trim() && data.name) setName(data.name);
+        if (!description.trim() && data.description) setDescription(data.description);
+        if (!liveUrl.trim() && data.liveUrl) setLiveUrl(data.liveUrl);
+        setAutoFillPreview({
+          faviconUrl: data.faviconUrl || null,
+          ogImageUrl: data.ogImageUrl || null,
+          techStack: Array.isArray(data.techStack) ? data.techStack : [],
+        });
+      }
+    } finally {
+      setAutoFilling(false);
+    }
+  };
 
   // Fetch GitHub repos
   const fetchRepos = async () => {
     setReposLoading(true);
     try {
-      const username = localStorage.getItem("GITHUB_USERNAME") || "coderkavyag";
-      const res = await fetch(`/api/github?username=${username}`);
+      const username = localStorage.getItem("GITHUB_USERNAME") || "";
+      const res = await fetch(username ? `/api/github?username=${encodeURIComponent(username)}` : `/api/github`);
       if (!res.ok) throw new Error("Failed to load GitHub repositories");
       const data = await res.json();
       setGithubRepos(data.repos || data || []);
@@ -2836,7 +1993,7 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
   const handlePhaseChange = (newPhase: typeof phase) => {
     setPhaseState(newPhase);
     setType(newPhase === "idea" ? "idea" : "code");
-    if (newPhase === "idea") {
+    if (newPhase === "idea" && !projectToEdit) {
       setActiveFormTab("manual");
       setName("");
       setDescription("");
@@ -2858,7 +2015,7 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
         const dirHandle = await (window as any).showDirectoryPicker({ mode: "read" });
         const folderName = dirHandle.name;
         const savedWorkspace = localStorage.getItem("WAKEUP_WORKSPACE") || "";
-        let basePath = "C:\\Users\\Kavya\\Projects";
+        let basePath = "C:\\Projects";
         if (savedWorkspace) {
           const sep = savedWorkspace.includes("\\") ? "\\" : "/";
           const parts = savedWorkspace.split(sep);
@@ -2875,27 +2032,20 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
       }
     }
 
-    // --- Strategy 2: Agent-side native folder picker (Brave / Firefox / blocked browsers) ---
-    // This calls picker.ps1 on the user's local machine via the Wakeup agent.
+    // --- Strategy 2: Paired machine native folder picker ---
     setLocalScanning(true);
     try {
-      const res = await fetch(getAgentUrl("/pick-and-scan-folder"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" }
-      });
-
+      const res = await machineConnection.pickAndScanFolder();
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        if (err.error === "No folder selected") return; // user closed dialog
         if (res.status === 503) {
-          alert("Wakeup Agent is offline. Make sure you've run the install command in your terminal first:\n\nirm https://raw.githubusercontent.com/CoderKavyaG/wakeup/main/wakeup-agent/install.ps1 | iex");
+          alert("No online Wakeup Companion connected. Launch Wakeup Companion on your Windows machine and ensure it is paired.");
           return;
         }
-        throw new Error(err.error || "Folder picker failed");
+        throw new Error(res.error || "Folder picker failed");
       }
+      if (res.cancelled || !res.data) return;
 
-      const data = await res.json();
-      // Agent already scanned the folder — populate all fields and advance to confirm
+      const data = res.data;
       if (data.name) setName(data.name);
       if (data.description) setDescription(data.description);
       setFolderPath(data.folderPath || "");
@@ -2904,11 +2054,9 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
       setType("code");
       setLocalScanStep("confirm");
 
-      await fetch(getAgentUrl("/register-workspace"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: data.folderPath })
-      }).catch(() => { });
+      if (data.folderPath) {
+        await machineConnection.registerWorkspace(data.folderPath).catch(() => {});
+      }
     } catch (e: any) {
       alert(`Folder picker failed: ${e.message}`);
     } finally {
@@ -2921,35 +2069,27 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
     if (!targetPath) return;
     setLocalScanning(true);
     try {
-      const res = await fetch(getAgentUrl("/scan-project"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: targetPath })
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Scan failed");
+      const reg = await machineConnection.registerWorkspace(targetPath);
+      if (!reg.ok) {
+        throw new Error(reg.error || "Workspace path could not be registered");
       }
 
-      // Auto-detect fields from scan
+      const res = await machineConnection.scanWorkspace(reg.path || targetPath);
+      if (!res.ok) {
+        throw new Error(res.error || "Scan failed");
+      }
+
+      const data = res.data;
       if (data.name) setName(data.name);
       if (data.description) setDescription(data.description);
-      setFolderPath(data.folderPath || targetPath);
+      setFolderPath(data.folderPath || reg.path || targetPath);
       if (data.githubUrl) setGithubUrl(data.githubUrl);
       setType("code");
       setLocalScanStep("confirm");
-
-      // Auto-register workspace
-      await fetch(getAgentUrl("/register-workspace"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: data.folderPath || targetPath })
-      }).catch(() => { });
     } catch (e: any) {
       const msg = e.message || "Unknown error";
-      if (msg.includes("offline") || msg.includes("503") || msg.includes("Agent")) {
-        alert("Wakeup Agent is offline. Make sure you've run the install command in your terminal first.");
+      if (msg.includes("offline") || msg.includes("503") || msg.includes("Companion")) {
+        alert("No online Wakeup Companion connected. Launch Wakeup Companion on your Windows machine.");
       } else {
         alert(`Scan failed: ${msg}`);
       }
@@ -2977,6 +2117,9 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
         githubUrl: githubUrl.trim() || undefined,
         liveUrl: liveUrl.trim() || undefined,
         folderPath: folderPath.trim() || undefined,
+        faviconUrl: autoFillPreview?.faviconUrl || undefined,
+        ogImageUrl: autoFillPreview?.ogImageUrl || undefined,
+        techStack: autoFillPreview?.techStack && autoFillPreview.techStack.length > 0 ? autoFillPreview.techStack : undefined,
         confidenceLevel: type === "idea" ? confidenceLevel : undefined,
         effortEstimate: type === "idea" ? effortEstimate : undefined,
         potentialImpact: type === "idea" ? potentialImpact : undefined,
@@ -3003,6 +2146,9 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
         githubUrl: githubUrl.trim() || undefined,
         liveUrl: liveUrl.trim() || undefined,
         folderPath: folderPath.trim() || undefined,
+        faviconUrl: autoFillPreview?.faviconUrl || undefined,
+        ogImageUrl: autoFillPreview?.ogImageUrl || undefined,
+        techStack: autoFillPreview?.techStack && autoFillPreview.techStack.length > 0 ? autoFillPreview.techStack : undefined,
         confidenceLevel: type === "idea" ? confidenceLevel : undefined,
         effortEstimate: type === "idea" ? effortEstimate : undefined,
         potentialImpact: type === "idea" ? potentialImpact : undefined,
@@ -3126,6 +2272,20 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
                 {/* Integrations URLs */}
                 {phase !== "idea" && (
                   <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase tracking-wider text-white/30 font-semibold">
+                        Repository & Live Product URLs
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAutoFillFromUrl}
+                        disabled={autoFilling || (!githubUrl.trim() && !liveUrl.trim())}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-purple-500/15 border border-purple-500/25 text-[10px] font-medium text-purple-300 hover:bg-purple-500/25 disabled:opacity-40 transition-colors cursor-pointer"
+                      >
+                        <Sparkles className={`w-3 h-3 ${autoFilling ? "animate-pulse" : ""}`} />
+                        {autoFilling ? "Fetching metadata..." : "Auto-Fill from URL"}
+                      </button>
+                    </div>
                     <div>
                       <label className="text-[10px] uppercase tracking-wider text-white/30 block mb-1">GitHub Repo URL (Optional)</label>
                       <input
@@ -3319,7 +2479,7 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
                           type="text"
                           value={localPathInput}
                           onChange={e => setLocalPathInput(e.target.value)}
-                          placeholder="e.g. C:\Users\Kavya\Projects\myapp"
+                          placeholder="e.g. C:\Projects\myapp"
                           className="flex-1 h-8 bg-black/50 border border-white/10 rounded-lg text-[11px] text-white font-mono px-3 focus:outline-none focus:border-purple-500/40 placeholder:text-white/20"
                           onKeyDown={e => { if (e.key === "Enter" && localPathInput.trim()) handleScanLocal(); }}
                           disabled={localScanning}
@@ -3429,21 +2589,50 @@ function ProjectFormModal({ isOpen, onClose, projectToEdit, defaultPhase, onSave
             )}
 
             {/* Actions */}
-            <div className="flex justify-end gap-3 pt-3 border-t border-white/[0.04]">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-white/10 text-white hover:bg-white/15 transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={activeFormTab === "github" && !selectedRepo && !projectToEdit}
-                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-purple-500 hover:bg-purple-600 text-white transition-all cursor-pointer disabled:opacity-50"
-              >
-                {projectToEdit ? "Update Project" : activeFormTab === "github" ? "Import Repository" : "Create Project"}
-              </button>
+            <div className="flex items-center justify-between gap-3 pt-3 border-t border-white/[0.04]">
+              {projectToEdit ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirmDelete) {
+                      setConfirmDelete(true);
+                      return;
+                    }
+                    await deleteProject(projectToEdit.id);
+                    useProjectOSStore.getState().selectProject(null);
+                    setConfirmDelete(false);
+                    onClose();
+                  }}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+                    confirmDelete
+                      ? "bg-red-500 text-white border-red-500 hover:bg-red-600"
+                      : "bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20"
+                  }`}
+                >
+                  {confirmDelete ? "Confirm Delete?" : "Delete Project"}
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    onClose();
+                  }}
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-white/10 text-white hover:bg-white/15 transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={activeFormTab === "github" && !selectedRepo && !projectToEdit}
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-purple-500 hover:bg-purple-600 text-white transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {projectToEdit ? "Update Project" : activeFormTab === "github" ? "Import Repository" : "Create Project"}
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -4144,301 +3333,43 @@ export function ProjectOS() {
           {/* Right Main Panel */}
           {selectedProject ? (
             <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-surface-0">
-
-              {/* Detailed Project Header */}
-              {selectedProjectResolvedPhase !== "idea" && (
-                <div className="px-6 py-4 border-b border-surface-border flex items-start gap-4 flex-shrink-0 bg-surface-1">
-                  <div className="w-10 h-10 rounded-lg bg-white/[0.03] border border-white/[0.06] shrink-0 flex items-center justify-center select-none">
-                    <ProjectIcon project={selectedProject} className="w-full h-full" isLarge={true} />
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h1 className="text-sm font-semibold text-white truncate max-w-sm leading-none">{selectedProject.name}</h1>
-                      {getTypeBadge(selectedProject.type)}
-                      {selectedProject.folderPath && (
-                        <button
-                          onClick={() => window.open(`vscode://file/${selectedProject.folderPath}`)}
-                          className="w-6 h-6 rounded-md hover:bg-[#007acc]/10 text-blue-400 flex items-center justify-center shrink-0 border border-blue-500/20 ml-1 transition-all cursor-pointer bg-transparent"
-                          title="Open in VS Code"
-                        >
-                          <Code2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    <p className="text-[11px] text-white/40 mt-1 truncate max-w-xl">{selectedProject.description || 'No description provided.'}</p>
-
-                    <div className="flex items-center gap-3 mt-2 select-none text-[10px] text-white/30">
-                      {selectedProject.githubUrl && (
-                        <a href={selectedProject.githubUrl} target="_blank" className="hover:text-amber-400 flex items-center gap-0.5 font-medium transition-colors">
-                          GitHub ↗
-                        </a>
-                      )}
-                      {selectedProject.liveUrl && (
-                        <a href={selectedProject.liveUrl} target="_blank" className="hover:text-amber-400 flex items-center gap-0.5 font-medium transition-colors">
-                          Live ↗
-                        </a>
-                      )}
-                      <span>·</span>
-                      <span>Updated {timeAgo(selectedProject.updatedAt)}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Tab Navigation Menu */}
-              {selectedProjectResolvedPhase !== "idea" && (
-                <div className="px-6 flex items-center gap-1 border-b border-surface-border flex-shrink-0 bg-surface-1 select-none">
-                  {TABS.map(tab => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setTab(tab.id as any)}
-                      className={`px-3.5 py-2.5 text-[11px] font-semibold transition-colors border-b-2 -mb-px cursor-pointer
-                        ${activeTab === tab.id
-                          ? 'text-purple-300 border-purple-500'
-                          : 'text-white/35 border-transparent hover:text-white/60'}`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Tab content — ideas/controlroom fills, others scroll */}
-              <div className={`flex-1 min-h-0 ${selectedProjectResolvedPhase === "idea" ? "overflow-hidden" : (activeTab === 'controlroom' ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar')}`}>
+              {/* Unified Project Workspace */}
+              <div className="flex-1 min-h-0 overflow-hidden">
                 {selectedProjectResolvedPhase === "idea" ? (
                   <IdeaCanvasView project={selectedProject} />
                 ) : (
-                  <>
-                    {activeTab === 'media' && <MediaVaultTab project={selectedProject} />}
-                    {activeTab === 'controlroom' && <ControlRoomTab project={selectedProject} />}
-                  </>
+                  <ProjectControlRoom
+                    project={selectedProject}
+                    tasksSection={
+                      <div className="bg-[#0a0a0f] border border-white/[0.06] rounded-xl p-4">
+                        <ProjectTasksTab project={selectedProject} isNested={false} />
+                      </div>
+                    }
+                    ideasSection={
+                      <div className="bg-[#0a0a0f] border border-white/[0.06] rounded-xl h-[460px] overflow-hidden">
+                        <IdeasTab project={selectedProject} />
+                      </div>
+                    }
+                    mediaSection={<MediaVaultTab project={selectedProject} />}
+                  />
                 )}
               </div>
             </div>
           ) : (
-            // Curved Intentional Command Center Dashboard (Visual Gravity Physics Box layout)
-            <div className="flex-1 flex flex-col overflow-hidden bg-surface-0 p-6 space-y-6 min-h-0 h-full">
-
-              {/* Dashboard Banner */}
-              <div className="flex items-center justify-between border-b border-surface-border pb-4 flex-shrink-0 select-none">
-                <div>
-                  <h1 className="text-sm font-bold text-white tracking-wide">Command Center Dashboard</h1>
-                  <p className="text-[11px] text-white/45 mt-0.5">Global projects registry board mapped by active build phases</p>
-                </div>
-
-                {/* Sleek unified Drag and Drop Dustbin */}
-                <div
-                  id="dashboard-dustbin"
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsHtmlDragOver(true);
-                  }}
-                  onDragLeave={() => setIsHtmlDragOver(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsHtmlDragOver(false);
-                    const id = e.dataTransfer.getData("text/plain");
-                    const itemName = e.dataTransfer.getData("itemName");
-                    if (id) {
-                      setDeleteConfirmId(id);
-                      setDeleteConfirmName(itemName || "this project/idea");
-                    }
-                  }}
-                  className={`h-9 px-4 rounded-xl border flex items-center gap-2 text-xs transition-all select-none
-                    ${isDraggingOverTrash || isHtmlDragOver
-                      ? 'bg-red-500/15 border-red-500/40 text-red-200 scale-105 shadow-[0_0_15px_rgba(239,68,68,0.15)] animate-pulse'
-                      : 'border-red-500/10 bg-red-950/[0.02] text-red-400/60 hover:bg-red-950/5 hover:border-red-500/20'
-                    }`}
-                >
-                  <Trash2 className={`w-3.5 h-3.5 transition-transform ${isDraggingOverTrash || isHtmlDragOver ? 'scale-110 rotate-6' : ''}`} />
-                  <span className="font-semibold">
-                    {isDraggingOverTrash || isHtmlDragOver ? 'Release to Delete' : 'Dustbin (Drag here)'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Physics Board Wrapper */}
-              <div className="relative flex-1 min-h-0 w-full">
-
-                {/* HTML Columns Grid underneath (for background boxes and headers) */}
-                <div className="grid grid-cols-4 gap-4 h-full w-full absolute inset-0">
-                  {[
-                    { id: "launched", label: "Launched", color: "text-green-400/80", dotColor: "bg-green-400", list: launchedProjects },
-                    { id: "in_development", label: "In Development", color: "text-blue-400/80", dotColor: "bg-blue-400", list: inDevProjects },
-                    { id: "sketching", label: "Sketching", color: "text-amber-400/80", dotColor: "bg-amber-400", list: sketchingProjects },
-                    { id: "idea", label: "Idea Phase", color: "text-white/50", dotColor: "bg-white/20", list: ideaProjects },
-                  ].map((col) => {
-                    const filteredList = searchQuery
-                      ? col.list.filter(p => {
-                        const match = `${p.name} ${p.description} ${p.tags.join(" ")}`.toLowerCase();
-                        return match.includes(searchQuery.toLowerCase());
-                      })
-                      : col.list;
-
-                    return (
-                      <div key={col.id} className="bg-white/[0.01] border border-white/[0.03] rounded-2xl p-4 flex flex-col h-full overflow-hidden">
-                        {/* Column Header */}
-                        <div className="flex items-center justify-between pb-3 border-b border-white/[0.04] mb-3 select-none">
-                          <span className={`text-[10px] font-bold uppercase tracking-wider font-mono flex items-center gap-2 ${col.color}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${col.dotColor}`} />
-                            {col.label}
-                            <span className="opacity-40 font-mono">({filteredList.length})</span>
-                          </span>
-
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPhase(col.id as any);
-                                setSelectModalOpen(true);
-                              }}
-                              className="w-5 h-5 rounded hover:bg-white/10 flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer border-0 p-0"
-                              title={`Manage projects in ${col.label}`}
-                            >
-                              <Settings className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedDefaultPhase(col.id as any);
-                                setCreateModalOpen(true);
-                              }}
-                              className="w-5 h-5 rounded hover:bg-white/10 flex items-center justify-center text-white/50 hover:text-white transition-colors cursor-pointer border-0 p-0"
-                              title={`Add project to ${col.label}`}
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        {col.id === "idea" ? (
-                          <div className="flex-1 flex flex-col min-h-0">
-                            {/* Quick Idea Input */}
-                            <input
-                              type="text"
-                              placeholder="Write a project idea... + Enter"
-                              className="w-full h-9 bg-purple-500/[0.03] border border-purple-500/30 rounded-lg text-xs text-white px-3 mb-3 focus:outline-none focus:border-purple-400 focus:ring-2 focus:ring-purple-500/20 placeholder:text-white/30 flex-shrink-0 shadow-[0_0_10px_rgba(168,85,247,0.05)] transition-all"
-                              onKeyDown={async (e) => {
-                                if (e.key === "Enter" && e.currentTarget.value.trim()) {
-                                  const val = e.currentTarget.value.trim();
-                                  e.currentTarget.value = "";
-                                  try {
-                                    const saved = await addProject({
-                                      name: val,
-                                      phase: "idea",
-                                      type: "idea",
-                                      status: "planning",
-                                      description: "",
-                                      tags: [],
-                                    });
-                                    if (saved) {
-                                      const key = "devos_curated_idea";
-                                      const stored = localStorage.getItem(key);
-                                      let list = stored ? JSON.parse(stored) : [];
-                                      if (!list.includes(saved.id)) {
-                                        list.push(saved.id);
-                                        localStorage.setItem(key, JSON.stringify(list));
-                                      }
-                                      
-                                      // Remove from hidden list if present
-                                      const hiddenStored = localStorage.getItem("devos_curated_hidden");
-                                      if (hiddenStored) {
-                                        try {
-                                          let hiddenList = JSON.parse(hiddenStored) as string[];
-                                          hiddenList = hiddenList.filter(id => id !== saved.id);
-                                          localStorage.setItem("devos_curated_hidden", JSON.stringify(hiddenList));
-                                        } catch {}
-                                      }
-
-                                      loadCurationLists();
-                                    }
-                                  } catch (err) {
-                                    console.error(err);
-                                  }
-                                }
-                              }}
-                            />
-
-                            {/* Idea Projects Scrollable List */}
-                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
-                              {filteredList.map(p => (
-                                <div
-                                  key={p.id}
-                                  draggable
-                                  onDragStart={(e) => {
-                                    e.dataTransfer.setData("text/plain", p.id);
-                                    e.dataTransfer.setData("itemType", "project");
-                                    e.dataTransfer.setData("itemName", p.name);
-                                  }}
-                                  onDoubleClick={() => selectProject(p.id)}
-                                  className="group relative p-3 bg-white/[0.02] border border-white/[0.05] hover:bg-white/[0.04] hover:border-white/10 rounded-xl cursor-grab active:cursor-grabbing transition-all flex items-start gap-2.5"
-                                  title="Drag to Dustbin to delete or double click to open thread"
-                                >
-                                  <span className="w-1.5 h-1.5 rounded-full bg-purple-400 mt-1.5 flex-shrink-0" />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-xs font-semibold text-white/90 group-hover:text-white transition-colors truncate">
-                                      {p.name}
-                                    </div>
-                                    {p.description && (
-                                      <p className="text-[10px] text-white/45 line-clamp-2 mt-0.5 leading-normal">
-                                        {p.description}
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  {/* Delete Button */}
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setDeleteConfirmId(p.id);
-                                      setDeleteConfirmName(p.name);
-                                    }}
-                                    className="opacity-0 group-hover:opacity-100 p-1 hover:bg-white/10 rounded text-white/40 hover:text-red-400 transition-all cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              ))}
-                              {filteredList.length === 0 && (
-                                <div className="h-full flex flex-col items-center justify-center text-center p-4 text-white/20 select-none">
-                                  <Lightbulb className="w-6 h-6 mb-1.5 stroke-[1.5]" />
-                                  <span className="text-[10px]">No ideas yet. Write one above!</span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          /* Spacer for physics overlay */
-                          <div className="flex-1 w-full relative" />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Transparent Physics Canvas Overlay */}
-                <ProjectPhysicsBox
-                  projects={projects}
-                  searchQuery={searchQuery}
-                  onSelectProject={(id) => selectProject(id)}
-                  curatedLaunched={curatedLaunched}
-                  curatedInDev={curatedInDev}
-                  curatedSketching={curatedSketching}
-                  curatedIdea={curatedIdea}
-                  onMoveProjectPhase={handleMoveProjectPhase}
-                  onHideProject={handleHideProject}
-                  onDragOverTrashChange={setIsDraggingOverTrash}
-                  onDropInTrash={(id) => {
-                    const proj = projects.find(p => p.id === id);
-                    setDeleteConfirmId(id);
-                    setDeleteConfirmName(proj?.name || "this project");
-                  }}
-                />
-              </div>
-
-            </div>
+            <ProjectsPortfolioView
+              projects={projects}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onSelectProject={(id) => selectProject(id)}
+              onOpenCreateModal={(defaultPhase) => {
+                setSelectedDefaultPhase(defaultPhase || "in_development");
+                setCreateModalOpen(true);
+              }}
+              onRequestDeleteProject={(p) => {
+                setDeleteConfirmId(p.id);
+                setDeleteConfirmName(p.name);
+              }}
+            />
           )}
 
         </div>

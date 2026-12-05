@@ -55,8 +55,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Input too long (max 2000 chars)" }, { status: 400 });
     }
 
+    if (projectId) {
+      const ownedProject = await prisma.project.findFirst({
+        where: { id: projectId, userId },
+        select: { id: true },
+      });
+      if (!ownedProject) {
+        return NextResponse.json({ error: "Project not found" }, { status: 404 });
+      }
+    }
+
     const note = await prisma.note.create({
-      data: { content: input, projectId, category, userId },
+      data: { content: input, projectId: projectId || null, category, userId },
     });
 
     return NextResponse.json(note);

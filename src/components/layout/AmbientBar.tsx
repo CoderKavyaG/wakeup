@@ -33,9 +33,9 @@ export default function AmbientBar() {
   const streakInfo = (() => {
     if (!mounted) return null
     let sig = githubSignal
-    if (!sig && typeof window !== 'undefined') {
+    if (!sig && typeof window !== 'undefined' && githubUsername) {
       try {
-        const user = (githubUsername || localStorage.getItem('GITHUB_USERNAME') || 'coderkavyag').toLowerCase()
+        const user = githubUsername.toLowerCase()
         const raw = localStorage.getItem(`wakeup_github_widget_cache_v1_${user}`)
         if (raw) {
           const parsed = JSON.parse(raw)
@@ -103,15 +103,15 @@ export default function AmbientBar() {
     <div className="w-full h-10 flex items-center justify-between px-4 border-b border-white/[0.04] bg-[#0a0a0f] select-none shrink-0 z-30">
 
       {/* Left: time cluster */}
-      <div className="flex items-center gap-5">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-3 lg:gap-5 min-w-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-xs font-mono text-white font-medium">{time.ist}</span>
           <span className="text-[10px] text-white/30 font-mono">IST</span>
         </div>
-        <div className="w-px h-3 bg-white/10" />
-        <span className="text-xs text-white/40 font-mono">{time.day}, {time.date}</span>
-        <div className="w-px h-3 bg-white/10" />
-        <div className="flex items-center gap-3">
+        <div className="w-px h-3 bg-white/10 shrink-0" />
+        <span className="text-xs text-white/40 font-mono truncate">{time.day}, {time.date}</span>
+        <div className="hidden lg:block w-px h-3 bg-white/10" />
+        <div className="hidden lg:flex items-center gap-3">
           <span className="text-[11px] text-white/25 font-mono">NY {time.ny}</span>
           <span className="text-[11px] text-white/25 font-mono">SF {time.sf}</span>
         </div>

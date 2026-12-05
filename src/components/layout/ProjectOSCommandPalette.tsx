@@ -43,6 +43,10 @@ export default function ProjectOSCommandPalette({
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query]);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const selectedProject = projects.find(p => p.id === selectedProjectId) || null;
@@ -267,6 +271,23 @@ export default function ProjectOSCommandPalette({
         closeCommandPalette();
       }
     });
+    // 3. Project Teleportation (prioritized above System actions)
+    projects.forEach(p => {
+      if (p.id !== selectedProjectId) {
+        items.push({
+          id: `teleport-${p.id}`,
+          title: `Teleport to ${p.name}`,
+          subtitle: p.description || p.status,
+          category: "Project Switcher",
+          icon: <Folder className="w-3.5 h-3.5 text-white/20" />,
+          action: () => {
+            selectProject(p.id);
+            closeCommandPalette();
+          }
+        });
+      }
+    });
+
     items.push({
       id: "global-restore-layout",
       title: "Restore Layout",
@@ -282,29 +303,12 @@ export default function ProjectOSCommandPalette({
     items.push({
       id: "global-signout",
       title: "Sign Out",
-      subtitle: "Sign out of your Wakeup session",
+      subtitle: "End your current developer session",
       category: "System",
       icon: <LogOut className="w-3.5 h-3.5 text-red-400" />,
       action: () => {
-        signOut({ callbackUrl: "/login" });
+        signOut({ callbackUrl: "/" });
         closeCommandPalette();
-      }
-    });
-
-    // 3. Project Teleportation
-    projects.forEach(p => {
-      if (p.id !== selectedProjectId) {
-        items.push({
-          id: `teleport-${p.id}`,
-          title: `Teleport to ${p.name}`,
-          subtitle: p.description || p.status,
-          category: "Project Switcher",
-          icon: <Folder className="w-3.5 h-3.5 text-white/20" />,
-          action: () => {
-            selectProject(p.id);
-            closeCommandPalette();
-          }
-        });
       }
     });
 

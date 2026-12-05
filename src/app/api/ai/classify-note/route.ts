@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import { generateText } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import { decrypt } from "@/lib/encryption";
+import { checkRateLimit } from "@/lib/ratelimit";
+import {
+  classifyNoteDeterministic,
+  logAiOperation,
+  resolveUserAi,
+} from "@/lib/intelligence";
 
 export async function POST(request: Request) {
   try {
@@ -12,6 +16,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
     const userId = session.user.id;
+
+    const { allowed } = checkRateLimit(`classify-note:${userId}`, 30, 60_000);
+    if (!allowed) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
 
     const { noteId, content, projectName } = await request.json();
 
@@ -28,39 +37,50 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Content is required" }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { groqApiKey: true, openrouterApiKey: true }
+    const resolved = await resolveUserAi({
+      userId,
+      capability: "structured",
+      feature: "classify_note",
     });
 
-    const decryptedGroq = user?.groqApiKey ? decrypt(user.groqApiKey) : "";
-    const decryptedOpenrouter = user?.openrouterApiKey ? decrypt(user.openrouterApiKey) : "";
+    let category: string;
+    let source: "ai" | "deterministic" = "deterministic";
 
-    let modelInstance = null;
-    if (decryptedGroq) {
-      const groqClient = createOpenAI({
-        baseURL: "https://api.groq.com/openai/v1",
-        apiKey: decryptedGroq,
-      });
-      modelInstance = groqClient("llama-3.3-70b-versatile");
-    } else if (decryptedOpenrouter) {
-      const openrouterClient = createOpenAI({
-        baseURL: "https://openrouter.ai/api/v1",
-        apiKey: decryptedOpenrouter,
-      });
-      modelInstance = openrouterClient("openai/gpt-4o-mini");
+    if (!resolved.ok) {
+      category = classifyNoteDeterministic(content);
+    } else {
+      const startedAt = Date.now();
+      try {
+        const { text: result } = await generateText({
+          model: resolved.model,
+          prompt: `Classify this developer note for the project '${projectName || "General"}': '${content}'. Reply with ONLY one word: feedback, bug, idea, or note`,
+        });
+        const normalized = result.trim().toLowerCase();
+        category = ["feedback", "bug", "idea", "note"].includes(normalized)
+          ? normalized
+          : classifyNoteDeterministic(content);
+        source = "ai";
+        logAiOperation({
+          feature: "classify_note",
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+          capability: "structured",
+          ok: true,
+          durationMs: Date.now() - startedAt,
+        });
+      } catch {
+        logAiOperation({
+          feature: "classify_note",
+          provider: resolved.provider,
+          modelId: resolved.modelId,
+          capability: "structured",
+          ok: false,
+          durationMs: Date.now() - startedAt,
+          code: "provider_error",
+        });
+        category = classifyNoteDeterministic(content);
+      }
     }
-
-    if (!modelInstance) {
-      return NextResponse.json({ error: "Please configure your Groq or OpenRouter API keys in Settings." }, { status: 500 });
-    }
-
-    const { text: result } = await generateText({
-      model: modelInstance,
-      prompt: `Classify this developer note for the project '${projectName || 'General'}': '${content}'. Reply with ONLY one word: feedback, bug, idea, or note`,
-    });
-
-    const category = result.trim().toLowerCase();
 
     if (noteId) {
       await prisma.note.update({
@@ -69,7 +89,7 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ category });
+    return NextResponse.json({ category, source });
   } catch (error) {
     console.error("Classification error:", error);
     const errorMessage = error instanceof Error ? error.message : "An error occurred";

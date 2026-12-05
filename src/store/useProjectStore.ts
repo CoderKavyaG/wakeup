@@ -33,6 +33,9 @@ export interface Project {
   phase: string;
   coverImageUrl?: string | null;
   ogImageUrl?: string | null;
+  faviconUrl?: string | null;
+  role?: string | null;
+  goals?: string | null;
 
   // Project OS workspace model
   workspace: "main" | "incubation" | "archive";
@@ -46,6 +49,7 @@ export interface Project {
   potentialImpact?: string | null;
   stage?: string | null;
 
+  lastSyncedAt?: string | null;
   updatedAt: string;
   createdAt?: string;
 }

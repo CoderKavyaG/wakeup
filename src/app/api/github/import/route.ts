@@ -31,10 +31,21 @@ export async function POST(request: Request) {
     }
     const userId = session.user.id;
 
-    const { repoName, username = "coderkavyag" } = await request.json();
+    const { repoName, username: bodyUsername } = await request.json();
+    let username = typeof bodyUsername === "string" ? bodyUsername.trim() : "";
 
     if (!repoName) {
       return NextResponse.json({ error: "Missing repository name." }, { status: 400 });
+    }
+    if (!username) {
+      const userRecord = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { githubUsername: true },
+      });
+      username = userRecord?.githubUsername || "";
+    }
+    if (!username) {
+      return NextResponse.json({ error: "GitHub username is required." }, { status: 400 });
     }
 
     // Check if repository already exists in project registry for this user (by name or normalized GitHub URL)

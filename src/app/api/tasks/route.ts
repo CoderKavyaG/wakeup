@@ -36,6 +36,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Task title is required" }, { status: 400 });
     }
 
+    if (projectId) {
+      const ownedProject = await prisma.project.findFirst({
+        where: { id: projectId, userId },
+        select: { id: true },
+      });
+      if (!ownedProject) {
+        return NextResponse.json({ error: "Project not found" }, { status: 404 });
+      }
+    }
+
     const task = await prisma.task.create({
       data: {
         title,
@@ -63,10 +73,31 @@ export async function PATCH(request: Request) {
     const userId = session.user.id;
 
     const body = await request.json();
-    const { id, ...updateData } = body;
+    const { id } = body;
 
     if (!id) {
       return NextResponse.json({ error: "Task ID is required" }, { status: 400 });
+    }
+
+    const updateData: Record<string, any> = {};
+    if (body.title !== undefined) updateData.title = String(body.title);
+    if (body.completed !== undefined) updateData.completed = Boolean(body.completed);
+    if (body.priority !== undefined) updateData.priority = String(body.priority);
+    if (body.dueDate !== undefined) updateData.dueDate = body.dueDate;
+    if (body.source !== undefined) updateData.source = String(body.source);
+    if (body.projectId !== undefined) {
+      if (body.projectId) {
+        const ownedProject = await prisma.project.findFirst({
+          where: { id: String(body.projectId), userId },
+          select: { id: true },
+        });
+        if (!ownedProject) {
+          return NextResponse.json({ error: "Project not found" }, { status: 404 });
+        }
+        updateData.projectId = String(body.projectId);
+      } else {
+        updateData.projectId = null;
+      }
     }
 
     // Verify ownership

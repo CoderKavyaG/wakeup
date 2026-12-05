@@ -105,8 +105,9 @@ interface GithubStats {
 
 export function GithubWidget() {
   const { showTips } = useLayoutStore();
-  const [username, setUsername] = useState("coderkavyag");
-  const [inputUsername, setInputUsername] = useState("coderkavyag");
+  const [username, setUsername] = useState("");
+  const [inputUsername, setInputUsername] = useState("");
+  const [userStatusLoaded, setUserStatusLoaded] = useState(false);
   const [token, setToken] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [repos, setRepos] = useState<Repository[]>([]);
@@ -137,6 +138,8 @@ export function GithubWidget() {
         }
       } catch (err) {
         console.error("Error loading user profile status:", err);
+      } finally {
+        setUserStatusLoaded(true);
       }
     };
     loadUserStatus();
@@ -220,8 +223,10 @@ export function GithubWidget() {
   };
 
   useEffect(() => {
+    if (!userStatusLoaded) return;
+    if (!hasServerToken && !username) return;
     fetchGithubData(username);
-  }, [username]);
+  }, [userStatusLoaded, hasServerToken, username]);
 
   const handleUpdateUser = (e: React.FormEvent) => {
     e.preventDefault();
@@ -443,6 +448,25 @@ export function GithubWidget() {
         <div className="mb-3 p-2 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center space-x-2 shrink-0">
           <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
           <p className="text-[10px] text-red-400 font-medium break-all">{error}</p>
+        </div>
+      )}
+
+      {userStatusLoaded && !hasServerToken && !username && !showSettings && repos.length === 0 && (
+        <div className="flex-1 flex flex-col items-center justify-center p-5 text-center border border-white/[0.06] bg-white/[0.015] rounded-xl my-1">
+          <GitBranch className="w-5 h-5 text-amber-400/80 mb-2" />
+          <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white mb-1">
+            GitHub Not Connected
+          </h4>
+          <p className="text-[11px] text-white/50 max-w-xs leading-relaxed mb-3">
+            Connect GitHub (optional) to track streaks, open PRs, issues, and recent commits.
+          </p>
+          <Button
+            size="sm"
+            onClick={() => setShowSettings(true)}
+            className="h-7 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-white border border-white/10 text-[11px] font-medium cursor-pointer"
+          >
+            Connect GitHub
+          </Button>
         </div>
       )}
 

@@ -343,41 +343,19 @@ export default function ProjectTasksTab({ project, isNested }: ProjectTasksTabPr
           </div>
         </div>
 
-        <div className="grid grid-cols-12 gap-3 items-end">
-          <div className="col-span-4 flex flex-col gap-1">
+        <div className="grid grid-cols-12 gap-3">
+          <div className="col-span-12 sm:col-span-7 flex flex-col gap-1">
             <span className="text-[9px] text-white/30 font-bold uppercase tracking-wider font-mono">Task Title</span>
             <input
               type="text"
               placeholder={taskType === "global" ? "Focus Panel task details..." : "Project milestone task..."}
               value={newTitle}
               onChange={e => setNewTitle(e.target.value)}
-              className="bg-surface-2 border border-surface-border rounded-lg text-xs text-white px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500/30"
+              className="bg-[#141417] border border-white/10 rounded-lg text-xs text-white px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500/30 w-full"
               required
             />
           </div>
-          <div className="col-span-2 flex flex-col gap-1">
-            <span className="text-[9px] text-white/30 font-bold uppercase tracking-wider font-mono">Priority</span>
-            <select
-              value={newPriority}
-              onChange={e => setNewPriority(e.target.value as any)}
-              className="bg-surface-2 border border-surface-border rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
-            >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-              {taskType === "project" && <option value="urgent">Urgent</option>}
-            </select>
-          </div>
-          <div className="col-span-3 flex flex-col gap-1">
-            <span className="text-[9px] text-white/30 font-bold uppercase tracking-wider font-mono">Due Date</span>
-            <input
-              type="date"
-              value={newDueDate}
-              onChange={e => setNewDueDate(e.target.value)}
-              className="bg-surface-2 border border-surface-border rounded-lg text-xs text-white px-2 py-1 focus:outline-none"
-            />
-          </div>
-          <div className="col-span-3 flex flex-col gap-1">
+          <div className="col-span-12 sm:col-span-5 flex flex-col gap-1">
             <span className="text-[9px] text-white/30 font-bold uppercase tracking-wider font-mono">Milestone</span>
             <input
               type="text"
@@ -385,19 +363,43 @@ export default function ProjectTasksTab({ project, isNested }: ProjectTasksTabPr
               value={newMilestone}
               onChange={e => setNewMilestone(e.target.value)}
               disabled={taskType === "global"}
-              className="bg-surface-2 border border-surface-border rounded-lg text-xs text-white px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500/30 disabled:opacity-30"
+              className="bg-[#141417] border border-white/10 rounded-lg text-xs text-white px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500/30 disabled:opacity-30 w-full"
             />
           </div>
         </div>
 
-        <div className="flex justify-end pt-1">
-          <button
-            type="submit"
-            disabled={!newTitle.trim()}
-            className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-white text-black hover:bg-white/90 disabled:opacity-50 transition-all cursor-pointer"
-          >
-            Add Task
-          </button>
+        <div className="grid grid-cols-12 gap-3 items-end">
+          <div className="col-span-6 sm:col-span-4 flex flex-col gap-1">
+            <span className="text-[9px] text-white/30 font-bold uppercase tracking-wider font-mono">Priority</span>
+            <select
+              value={newPriority}
+              onChange={e => setNewPriority(e.target.value as any)}
+              className="bg-[#141417] border border-white/10 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none w-full [color-scheme:dark]"
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              {taskType === "project" && <option value="urgent">Urgent</option>}
+            </select>
+          </div>
+          <div className="col-span-6 sm:col-span-4 flex flex-col gap-1">
+            <span className="text-[9px] text-white/30 font-bold uppercase tracking-wider font-mono">Due Date</span>
+            <input
+              type="date"
+              value={newDueDate}
+              onChange={e => setNewDueDate(e.target.value)}
+              className="bg-[#141417] border border-white/10 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none w-full [color-scheme:dark]"
+            />
+          </div>
+          <div className="col-span-12 sm:col-span-4 flex justify-end">
+            <button
+              type="submit"
+              disabled={!newTitle.trim()}
+              className="w-full sm:w-auto px-4 py-1.5 text-xs font-semibold rounded-lg bg-white text-black hover:bg-white/90 disabled:opacity-50 transition-all cursor-pointer"
+            >
+              Add Task
+            </button>
+          </div>
         </div>
       </form>
 

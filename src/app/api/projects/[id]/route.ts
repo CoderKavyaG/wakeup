@@ -54,6 +54,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       status, 
       coverImageUrl, 
       ogImageUrl, 
+      faviconUrl,
+      role,
+      goals,
+      summary,
+      architectureNotes,
+      techStack,
+      tags,
+      vercelProjectId,
       liveUrl,
       workspace,
       type,
@@ -66,15 +74,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       githubUrl,
       folderPath
     } = body;
-
-    let finalOgImageUrl = ogImageUrl;
-    if (!finalOgImageUrl && (liveUrl || githubUrl)) {
-      const targetUrl = liveUrl || githubUrl;
-      const favicon = getFaviconUrl(targetUrl);
-      if (favicon) {
-        finalOgImageUrl = favicon;
-      }
-    }
 
     // Verify ownership
     const project = await prisma.project.findUnique({
@@ -92,7 +91,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         ...(description !== undefined && { description }),
         ...(status !== undefined && { status }),
         ...(coverImageUrl !== undefined && { coverImageUrl }),
-        ...(finalOgImageUrl !== undefined && { ogImageUrl: finalOgImageUrl }),
+        ...(ogImageUrl !== undefined && { ogImageUrl }),
+        ...(faviconUrl !== undefined && { faviconUrl }),
+        ...(role !== undefined && { role }),
+        ...(goals !== undefined && { goals }),
+        ...(summary !== undefined && { summary }),
+        ...(architectureNotes !== undefined && { architectureNotes }),
+        ...(techStack !== undefined && { techStack }),
+        ...(tags !== undefined && { tags }),
+        ...(vercelProjectId !== undefined && { vercelProjectId }),
         ...(liveUrl !== undefined && { liveUrl }),
         ...(workspace !== undefined && { workspace }),
         ...(type !== undefined && { type }),

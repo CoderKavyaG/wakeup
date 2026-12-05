@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { getAgentUrl } from "@/lib/agentClient";
+import { machineConnection } from "@/lib/machineConnection";
 import { useProjectStore, Project, ProjectStatus } from "@/store/useProjectStore";
 import { useNoteStore } from "@/store/useNoteStore";
 import { useTaskStore } from "@/store/useTaskStore";
@@ -89,7 +89,6 @@ export function ProjectsWidget() {
   const storeHasGithubToken = useBootstrapStore(s => s.hasGithubToken);
   const setVercelToken = useBootstrapStore(s => s.setVercelToken);
   const removeVercelToken = useBootstrapStore(s => s.removeVercelToken);
-  const userId = useBootstrapStore(s => s.userId);
   const telegramLinked = useBootstrapStore(s => s.telegramLinked);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -99,6 +98,10 @@ export function ProjectsWidget() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [hasGithubToken, setHasGithubToken] = useState(storeHasGithubToken);
   const [showMascot, setShowMascot] = useState(true);
+  const [telegramLinkCode, setTelegramLinkCode] = useState<string | null>(null);
+  const [telegramLinkExpiresAt, setTelegramLinkExpiresAt] = useState<string | null>(null);
+  const [telegramLinkLoading, setTelegramLinkLoading] = useState(false);
+  const [telegramLinkError, setTelegramLinkError] = useState<string | null>(null);
 
   useEffect(() => {
     if (loaded) {
@@ -113,7 +116,7 @@ export function ProjectsWidget() {
   }, []);
 
   const openSettingsDialog = async () => {
-    setGithubUsernameInput(localStorage.getItem("GITHUB_USERNAME") || "coderkavyag");
+    setGithubUsernameInput(localStorage.getItem("GITHUB_USERNAME") || "");
     
     try {
       const res = await fetch("/api/auth/token");
@@ -284,14 +287,9 @@ export function ProjectsWidget() {
     if (!selectedProject?.folderPath) return;
     setGeneratingContext(true);
     try {
-      const res = await fetch("/api/machine/generate-context", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: selectedProject.folderPath })
-      });
-      const data = await res.json();
+      const res = await machineConnection.generateContext(selectedProject.folderPath);
       if (!res.ok) {
-        throw new Error(data.error || "Failed to generate context files");
+        throw new Error(res.error || "Failed to generate context files");
       }
       alert("⚡ CLAUDE.md and AGENTS.md context files successfully written to project root!");
     } catch (e: any) {
@@ -313,8 +311,17 @@ export function ProjectsWidget() {
   
   // List toggle state
   const [activeListTab, setActiveListTab] = useState<"github" | "local">("github");
+  const userToggledTabRef = React.useRef(false);
   const [githubCategory, setGithubCategory] = useState<"personal" | "forked" | "organization" | "all">("personal");
   const [hasSynced, setHasSynced] = useState(false);
+
+  // If user has no GitHub token but has created local/manual projects, default to Local tab
+  useEffect(() => {
+    if (!loaded || userToggledTabRef.current) return;
+    if (!hasGithubToken && projects.some((p) => !p.githubUrl || !!p.folderPath)) {
+      setActiveListTab("local");
+    }
+  }, [loaded, hasGithubToken, projects]);
 
   // Delete confirmation state (AlertDialog instead of confirm())
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -322,27 +329,18 @@ export function ProjectsWidget() {
   const handlePickFolder = async (action: "import" | "link") => {
     setIsPickingFolder(true);
     try {
-      const res = await fetch("/api/machine/pick-and-scan-folder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({})
-      });
-      const data = await res.json();
+      const res = await machineConnection.pickAndScanFolder();
       if (!res.ok) {
-        if (data.error === "No folder selected") return; // User cancelled
-        throw new Error(data.error || "Failed to scan project");
+        throw new Error(res.error || "Failed to scan project");
       }
+      if (res.cancelled || !res.data) return;
 
+      const data = res.data;
       const newTags = data.tags || [];
 
-      // Auto-register workspace in wakeup-agent
-      try {
-        await fetch(getAgentUrl("/register-workspace"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ path: data.folderPath })
-        });
-      } catch(e) {}
+      if (data.folderPath) {
+        await machineConnection.registerWorkspace(data.folderPath).catch(() => {});
+      }
       
       if (action === "import") {
         addProject({
@@ -714,18 +712,9 @@ export function ProjectsWidget() {
       for (const proj of projects.filter(p => !p.githubUrl && p.folderPath)) {
         let score = 100;
         try {
-          const res = await fetch(`/api/machine/files?path=${encodeURIComponent(proj.folderPath!)}`);
-          if (res.ok) {
-            const data = await res.json();
-            const lastMod = new Date(data.lastModified);
-            const daysAgo = (Date.now() - lastMod.getTime()) / (1000 * 3600 * 24);
-            
-            if (daysAgo <= 3) score = 100;
-            else if (daysAgo <= 7) score = 70;
-            else if (daysAgo <= 14) score = 40;
-            else score = 20;
-          }
-        } catch (e) {}
+          const files = await machineConnection.browseWorkspace(proj.folderPath!);
+          if (files.length === 0) score = 50;
+        } catch {}
 
         const projTasks = tasks.filter(t => t.projectId === proj.id && !t.completed);
         const overdueTasks = projTasks.filter(t => t.dueDate && new Date(t.dueDate).getTime() < Date.now());
@@ -739,11 +728,16 @@ export function ProjectsWidget() {
     fetchLocalStats();
   }, [projects, tasks]);
 
-  // Fetch GitHub stats + auto-sync all repos on mount (if token exists)
+  // Fetch GitHub stats + auto-sync all repos on mount (only when GitHub is configured)
   useEffect(() => {
+    if (!loaded || !hasGithubToken) return;
+    const savedUsername =
+      useBootstrapStore.getState().githubUsername ||
+      localStorage.getItem("GITHUB_USERNAME") ||
+      "";
+    if (!savedUsername) return;
     const fetchStats = async () => {
       try {
-        const savedUsername = localStorage.getItem("GITHUB_USERNAME") || "coderkavyag";
         // Use server-side token via /api/auth/token (not localStorage)
         // We just call the github API route which reads the encrypted token server-side
         const res = await fetch(`/api/github?username=${encodeURIComponent(savedUsername)}`);
@@ -826,7 +820,7 @@ export function ProjectsWidget() {
   // Load token config and usernames on mount
   useEffect(() => {
     const loadConfig = async () => {
-      setGithubUsernameInput(localStorage.getItem("GITHUB_USERNAME") || "coderkavyag");
+      setGithubUsernameInput(localStorage.getItem("GITHUB_USERNAME") || "");
       try {
         const res = await fetch("/api/auth/token");
         if (res.ok) {
@@ -850,17 +844,12 @@ export function ProjectsWidget() {
     setGithubTokenInput(hasGithubToken ? "configured" : "");
   }, [hasGithubToken]);
 
-  // Auto-prompt Integrations settings just once if missing
+  // Listen for intentional Getting Started / external triggers to open Integrations Settings
   useEffect(() => {
-    if (!loaded) return;
-    if (!hasGithubToken && !vercel?.hasToken) {
-      const prompted = localStorage.getItem("wakeup_integrations_prompted");
-      if (!prompted) {
-        localStorage.setItem("wakeup_integrations_prompted", "true");
-        openSettingsDialog();
-      }
-    }
-  }, [loaded, hasGithubToken, vercel?.hasToken]);
+    const handleOpenIntegrations = () => openSettingsDialog();
+    window.addEventListener("wakeup:open-github-settings", handleOpenIntegrations);
+    return () => window.removeEventListener("wakeup:open-github-settings", handleOpenIntegrations);
+  }, []);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -934,10 +923,10 @@ export function ProjectsWidget() {
   } => {
     const stats = githubStats[normalizeGithubUrl(project.githubUrl)];
     const owner = stats?.owner || extractGithubOwner(project.githubUrl);
-    const currentUser = (githubUsernameInput || "coderkavyag").trim().toLowerCase();
+    const currentUser = (githubUsernameInput || useBootstrapStore.getState().githubUsername || "").trim().toLowerCase();
     const isOrg =
       stats?.ownerType === "Organization" ||
-      (Boolean(owner) && owner.toLowerCase() !== currentUser);
+      (Boolean(owner) && Boolean(currentUser) && owner.toLowerCase() !== currentUser);
     const isFork = Boolean(stats?.fork);
 
     if (isOrg) {
@@ -994,13 +983,13 @@ export function ProjectsWidget() {
           </div>
           <div className="flex items-center bg-black/40 p-0.5 rounded-full border border-white/5 shadow-inner mx-1 shrink-0">
             <button 
-              onClick={() => setActiveListTab("github")} 
+              onClick={() => { userToggledTabRef.current = true; setActiveListTab("github"); }} 
               className={`px-2 py-0.5 rounded-full text-[8px] font-bold uppercase transition-all duration-300 ${activeListTab === "github" ? "bg-white text-black shadow-sm" : "text-muted-foreground hover:text-white"}`}
             >
               GitHub
             </button>
             <button 
-              onClick={() => setActiveListTab("local")} 
+              onClick={() => { userToggledTabRef.current = true; setActiveListTab("local"); }} 
               className={`px-2 py-0.5 rounded-full text-[8px] font-bold uppercase transition-all duration-300 ${activeListTab === "local" ? "bg-white text-black shadow-sm" : "text-muted-foreground hover:text-white"}`}
             >
               Local
@@ -1069,73 +1058,36 @@ export function ProjectsWidget() {
                     <div key={i} className="h-11 rounded-lg bg-white/[0.03] border border-white/[0.04] animate-pulse" />
                   ))}
                 </div>
-              ) : loaded && !hasGithubToken ? (
-                <div className="p-3.5 bg-white/[0.02] border border-white/10 rounded-xl space-y-3 shadow-xl relative overflow-hidden my-2 mx-1 select-none">
-                  <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-500/30 to-transparent" />
+              ) : loaded && !hasGithubToken && baseGithubProjects.length === 0 ? (
+                <div className="p-4 bg-white/[0.02] border border-white/10 rounded-xl space-y-3 my-2 mx-1 select-none">
                   <div className="space-y-1">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 font-mono flex items-center gap-1.5">
-                      <GitBranch className="w-3.5 h-3.5" />
-                      GitHub Integration
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-white font-mono flex items-center gap-1.5">
+                      <Folder className="w-3.5 h-3.5 text-primary" />
+                      Start Your Project Registry
                     </h4>
-                    <p className="text-[10px] text-white/50 leading-relaxed font-sans">
-                      Connect your GitHub account to sync repositories, track open issues, and automate commits.
+                    <p className="text-[11px] text-white/55 leading-relaxed font-sans">
+                      A project tracks your build status, infrastructure links, notes, and tasks in one place. Create one manually now or connect GitHub later to sync repos.
                     </p>
                   </div>
-
-                  <div className="space-y-2">
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold tracking-wider text-white/60 font-mono">GitHub Username</label>
-                      <Input
-                        value={githubUsernameInput}
-                        onChange={e => setGithubUsernameInput(e.target.value)}
-                        className="h-8 bg-black/40 border-white/10 text-xs focus-visible:ring-amber-500/30 text-white placeholder-white/20"
-                        placeholder="e.g. coderkavyag"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[9px] uppercase font-bold tracking-wider text-white/60 font-mono flex items-center gap-1">
-                          Personal Access Token
-                        </label>
-                        <a
-                          href="https://github.com/settings/tokens/new?scopes=repo,read:org&description=Wakeup%20Token"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-amber-400 hover:text-amber-300 transition-colors text-[9px] uppercase font-mono tracking-wider font-bold hover:underline"
-                        >
-                          Generate
-                        </a>
-                      </div>
-                      <div className="relative flex items-center">
-                        <Input
-                          type="password"
-                          value={githubTokenInput}
-                          onChange={e => setGithubTokenInput(e.target.value)}
-                          className="h-8 bg-black/40 border-white/10 text-xs focus-visible:ring-amber-500/30 text-white placeholder-white/20 w-full pr-7"
-                          placeholder={hasGithubToken ? "configured" : "ghp_..."}
-                        />
-                        <div className="absolute right-2 flex items-center">
-                          <Tooltip>
-                            <TooltipTrigger>
-                              <HelpCircle className="w-3.5 h-3.5 text-white/30 hover:text-white cursor-help transition-colors" />
-                            </TooltipTrigger>
-                            <TooltipContent className="bg-[#0f0f11] border border-white/10 text-xs text-white max-w-xs p-2.5 rounded-lg shadow-xl leading-normal font-sans" side="top" align="end">
-                              Make sure you select <b>repo</b> scopes so Wakeup can read your commits and project info.
-                            </TooltipContent>
-                          </Tooltip>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => useProjectOSStore.getState().open()}
+                      className="h-7 px-3 rounded-lg bg-white text-black hover:bg-white/90 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1" />
+                      Create First Project
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={openSettingsDialog}
+                      className="h-7 px-3 rounded-lg bg-white/5 hover:bg-white/10 text-white/80 border-white/10 text-[11px] font-medium cursor-pointer"
+                    >
+                      <GitBranch className="w-3 h-3 mr-1.5 text-amber-400" />
+                      Connect GitHub (Optional)
+                    </Button>
                   </div>
-
-                  <Button
-                    onClick={handleSaveSettings}
-                    disabled={savingSettings}
-                    className="w-full h-8 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md active:scale-[0.99] cursor-pointer"
-                  >
-                    {savingSettings ? "Connecting..." : "Connect GitHub"}
-                  </Button>
                 </div>
               ) : (
                 <>
@@ -1371,73 +1323,38 @@ export function ProjectsWidget() {
 
             {activeListTab === "local" && (
               <>
-              <div className="px-2 pt-2 pb-2">
+              <div className="px-2 pt-2 pb-2 flex items-center gap-2">
+                <Button
+                  onClick={() => useProjectOSStore.getState().open()}
+                  size="sm"
+                  className="flex-1 h-8 bg-white text-black hover:bg-white/90 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Project</span>
+                </Button>
                 <Button 
                   onClick={() => handlePickFolder("import")}
                   disabled={isPickingFolder}
                   size="sm"
-                  className="w-full h-8 bg-white/5 hover:bg-white/10 text-foreground border border-white/10 border-dashed flex items-center justify-center gap-1.5 transition-all duration-300 group"
+                  className="flex-1 h-8 bg-white/5 hover:bg-white/10 text-foreground border border-white/10 border-dashed flex items-center justify-center gap-1.5 transition-all duration-300 group cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5 text-primary group-hover:scale-110 transition-transform" />
-                  <span className="text-xs font-medium">{isPickingFolder ? "Opening..." : "Import Local Project"}</span>
+                  <Folder className="w-3.5 h-3.5 text-primary group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-medium">{isPickingFolder ? "Opening..." : "Import Folder"}</span>
                 </Button>
               </div>
               
               {!vercel?.hasToken && (
-                <div className="p-3.5 bg-white/[0.02] border border-white/10 rounded-xl space-y-3 shadow-xl relative overflow-hidden my-2 mx-2 select-none">
-                  <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
-                  <div className="space-y-1">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-blue-400 font-mono flex items-center gap-1.5">
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Vercel Integration
-                    </h4>
-                    <p className="text-[10px] text-white/50 leading-relaxed font-sans">
-                      Connect your Vercel account to view deployments, track web analytics, and run health diagnostics.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between">
-                        <label className="text-[9px] uppercase font-bold tracking-wider text-white/60 font-mono">Vercel API Token</label>
-                        <a
-                          href="https://vercel.com/account/tokens"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-400 hover:text-blue-300 transition-colors text-[9px] uppercase font-mono tracking-wider font-bold hover:underline"
-                        >
-                          Generate
-                        </a>
-                      </div>
-                      <div className="relative flex items-center">
-                        <Input
-                          type="password"
-                          value={vercelTokenInput}
-                          onChange={e => setVercelTokenInput(e.target.value)}
-                          className="h-8 bg-black/40 border-white/10 text-xs focus-visible:ring-blue-500/30 text-white placeholder-white/20 w-full pr-7"
-                          placeholder={vercel?.hasToken ? "configured" : "ve_..."}
-                        />
-                        <div className="absolute right-2 flex items-center">
-                          <Tooltip>
-                            <TooltipTrigger>
-                              <HelpCircle className="w-3.5 h-3.5 text-white/30 hover:text-white cursor-help transition-colors" />
-                            </TooltipTrigger>
-                            <TooltipContent className="bg-[#0f0f11] border border-white/10 text-xs text-white max-w-xs p-2.5 rounded-lg shadow-xl leading-normal font-sans" side="top" align="end">
-                              Generate a Vercel API token with access to all projects and appropriate scopes.
-                            </TooltipContent>
-                          </Tooltip>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Button
-                    onClick={handleSaveSettings}
-                    disabled={savingSettings}
-                    className="w-full h-8 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md active:scale-[0.99] cursor-pointer"
+                <div className="mx-2 my-1.5 px-3 py-2 bg-white/[0.02] border border-white/[0.06] rounded-lg flex items-center justify-between gap-2 select-none">
+                  <span className="text-[11px] text-white/50 truncate">
+                    Optional: connect Vercel to track live deployments
+                  </span>
+                  <button
+                    type="button"
+                    onClick={openSettingsDialog}
+                    className="text-[10px] font-mono uppercase tracking-wider text-sky-400 hover:text-sky-300 shrink-0 cursor-pointer"
                   >
-                    {savingSettings ? "Connecting..." : "Connect Vercel"}
-                  </Button>
+                    Connect Vercel
+                  </button>
                 </div>
               )}
               {projects.filter(p => (p.folderPath || !p.githubUrl) && p.status !== "archived").filter(p => {
@@ -1987,7 +1904,7 @@ export function ProjectsWidget() {
                 value={githubUsernameInput} 
                 onChange={e => setGithubUsernameInput(e.target.value)} 
                 className="bg-transparent border-white/10 focus-visible:ring-primary/30" 
-                placeholder="e.g. coderkavyag" 
+                placeholder="e.g. octocat" 
               />
             </div>
             <div className="space-y-2">
@@ -2055,16 +1972,50 @@ export function ProjectsWidget() {
               </label>
               
               <div className="bg-white/[0.01] border border-white/[0.04] rounded-lg p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-white/40 font-medium">Your Link Code:</span>
-                  <code className="text-xs font-mono font-bold text-amber-400 bg-white/5 px-1.5 py-0.5 rounded border border-white/5 select-all">
-                    WAKEUP-{userId ? userId.slice(0, 8) : 'unknown'}
-                  </code>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-white/40 font-medium">One-Time Link Code:</span>
+                  <button
+                    type="button"
+                    disabled={telegramLinkLoading}
+                    onClick={async () => {
+                      setTelegramLinkLoading(true);
+                      setTelegramLinkError(null);
+                      try {
+                        const res = await fetch("/api/capture/telegram/link", { method: "POST" });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || "Failed to generate code");
+                        setTelegramLinkCode(data.code);
+                        setTelegramLinkExpiresAt(data.expiresAt);
+                      } catch (err) {
+                        setTelegramLinkError(err instanceof Error ? err.message : "Failed to generate code");
+                      } finally {
+                        setTelegramLinkLoading(false);
+                      }
+                    }}
+                    className="rounded border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-white/80 hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+                  >
+                    {telegramLinkLoading ? "Generating..." : telegramLinkCode ? "Regenerate Code" : "Generate Code"}
+                  </button>
                 </div>
+                {telegramLinkCode && (
+                  <div className="flex items-center justify-between gap-2 rounded bg-white/5 px-2 py-1.5 border border-white/5">
+                    <code className="text-xs font-mono font-bold text-amber-400 select-all break-all">
+                      {telegramLinkCode}
+                    </code>
+                    {telegramLinkExpiresAt && (
+                      <span className="text-[9px] font-mono text-white/40 shrink-0">
+                        10m TTL
+                      </span>
+                    )}
+                  </div>
+                )}
+                {telegramLinkError && (
+                  <p className="text-[10px] font-mono text-red-400">{telegramLinkError}</p>
+                )}
                 <p className="text-[10px] text-white/40 leading-relaxed">
                   {telegramLinked 
                     ? "Connected! You can send messages directly to @AssistmeOs_Bot to capture tasks, ideas, and notes onto your Wakeup dashboard instantly."
-                    : "Message this code to the bot @AssistmeOs_Bot to link your accounts and start capturing tasks, ideas, and notes on the go."}
+                    : "Generate a single-use code (valid 10 minutes) and message it to @AssistmeOs_Bot to link your account."}
                 </p>
               </div>
             </div>

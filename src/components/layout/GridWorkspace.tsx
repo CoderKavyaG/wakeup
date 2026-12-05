@@ -9,7 +9,6 @@ import { ProjectsWidget } from "../widgets/ProjectsWidget";
 import { GithubWidget } from "../widgets/GithubWidget";
 import { FocusPanelWidget } from "../widgets/FocusPanelWidget";
 import { MachineControlWidget } from "../widgets/MachineControlWidget";
-// import { TerminalWidget } from "../widgets/TerminalWidget";
 import { WidgetShell } from "./WidgetShell";
 import { FolderOpen, GitBranch, Crosshair, Terminal } from "lucide-react";
 import { motion } from "framer-motion";
@@ -95,8 +94,6 @@ export function GridWorkspace() {
         return <FocusPanelWidget />;
       case "machine":
         return <MachineControlWidget />;
-      case "terminal":
-        return <p className="text-muted-foreground text-sm p-4 font-mono">Terminal widget is temporarily disabled.</p>;
       default:
         return <p className="text-muted-foreground text-sm">Unknown widget: {widget.type}</p>;
     }
@@ -112,8 +109,6 @@ export function GridWorkspace() {
         return { title: "focus panel", icon: <Crosshair className="w-3.5 h-3.5 text-purple-400" /> };
       case "machine":
         return { title: "machine control", icon: <Terminal className="w-3.5 h-3.5 text-amber-400" /> };
-      case "terminal":
-        return { title: "terminal", icon: <Terminal className="w-3.5 h-3.5 text-zinc-400" /> };
       default:
         return { title: widget.type, icon: <Terminal className="w-3.5 h-3.5 text-zinc-400" /> };
     }

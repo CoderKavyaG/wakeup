@@ -217,7 +217,7 @@ function PairMachineContent() {
               <Input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="e.g. Kavya's Windows PC"
+                placeholder="e.g. Work Windows PC"
                 className="h-9 text-xs bg-black/40 border-white/10 text-white"
               />
             </div>

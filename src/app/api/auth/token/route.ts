@@ -26,7 +26,15 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { githubToken, vercelToken, groqApiKey, openrouterApiKey } = body;
+    const {
+      githubToken,
+      vercelToken,
+      groqApiKey,
+      openrouterApiKey,
+      aiMode,
+      aiProviderPreference,
+      aiAllowWorkspaceCode,
+    } = body;
     
     const updateData: any = {};
     if (githubToken !== undefined) {
@@ -40,6 +48,23 @@ export async function POST(request: Request) {
     }
     if (openrouterApiKey !== undefined) {
       updateData.openrouterApiKey = openrouterApiKey ? encrypt(openrouterApiKey) : null;
+    }
+    if (aiMode !== undefined) {
+      if (aiMode !== "none" && aiMode !== "byok") {
+        return NextResponse.json({ error: "Invalid aiMode. Expected 'none' or 'byok'." }, { status: 400 });
+      }
+      updateData.aiMode = aiMode;
+    } else if (groqApiKey || openrouterApiKey) {
+      updateData.aiMode = "byok";
+    }
+    if (aiProviderPreference !== undefined) {
+      if (!["auto", "groq", "openrouter"].includes(aiProviderPreference)) {
+        return NextResponse.json({ error: "Invalid aiProviderPreference." }, { status: 400 });
+      }
+      updateData.aiProviderPreference = aiProviderPreference;
+    }
+    if (aiAllowWorkspaceCode !== undefined) {
+      updateData.aiAllowWorkspaceCode = Boolean(aiAllowWorkspaceCode);
     }
     
     await prisma.user.update({
@@ -68,7 +93,10 @@ export async function GET() {
       hasGithubToken: !!user?.githubToken,
       hasVercelToken: !!user?.vercelToken,
       hasGroqApiKey: !!user?.groqApiKey,
-      hasOpenrouterApiKey: !!user?.openrouterApiKey
+      hasOpenrouterApiKey: !!user?.openrouterApiKey,
+      aiMode: user?.aiMode ?? "none",
+      aiProviderPreference: user?.aiProviderPreference ?? "auto",
+      aiAllowWorkspaceCode: !!user?.aiAllowWorkspaceCode,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

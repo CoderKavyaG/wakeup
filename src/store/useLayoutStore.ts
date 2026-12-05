@@ -5,8 +5,7 @@ export type WidgetType =
   | "projects" 
   | "github" 
   | "focus" 
-  | "machine"
-  | "terminal";
+  | "machine";
 
 interface WidgetInstance {
   id: string;
@@ -39,15 +38,26 @@ const widgetConfigs: { [key in WidgetType]: { minW: number, minH: number, defaul
   github: { minW: 3, minH: 3, defaultW: 4, defaultH: 4 },
   focus: { minW: 3, minH: 4, defaultW: 4, defaultH: 4 },
   machine: { minW: 2, minH: 3, defaultW: 6, defaultH: 6 },
-  terminal: { minW: 4, minH: 6, defaultW: 6, defaultH: 8 },
 };
 
 const defaultLayouts: { [key: string]: Layout } = {
   lg: [
-    { i: "projects-1", x: 4, y: 0, w: 5, h: 4, minW: 4, minH: 3 },
-    { i: "github-1", x: 9, y: 0, w: 3, h: 4, minW: 3, minH: 3 },
-    { i: "focus-1", x: 0, y: 4, w: 10, h: 5, minW: 4, minH: 4 },
-    { i: "machine-1", x: 10, y: 4, w: 2, h: 6, minW: 2, minH: 3 },
+    { i: "projects-1", x: 0, y: 0, w: 6, h: 4, minW: 4, minH: 3 },
+    { i: "focus-1", x: 6, y: 0, w: 6, h: 4, minW: 4, minH: 4 },
+    { i: "github-1", x: 0, y: 4, w: 6, h: 4, minW: 3, minH: 3 },
+    { i: "machine-1", x: 6, y: 4, w: 6, h: 4, minW: 4, minH: 3 },
+  ],
+  md: [
+    { i: "projects-1", x: 0, y: 0, w: 5, h: 4, minW: 4, minH: 3 },
+    { i: "focus-1", x: 5, y: 0, w: 5, h: 4, minW: 4, minH: 4 },
+    { i: "github-1", x: 0, y: 4, w: 5, h: 4, minW: 3, minH: 3 },
+    { i: "machine-1", x: 5, y: 4, w: 5, h: 4, minW: 4, minH: 3 },
+  ],
+  sm: [
+    { i: "projects-1", x: 0, y: 0, w: 6, h: 4 },
+    { i: "focus-1", x: 0, y: 4, w: 6, h: 4 },
+    { i: "github-1", x: 0, y: 8, w: 6, h: 4 },
+    { i: "machine-1", x: 0, y: 12, w: 6, h: 4 },
   ],
 };
 
@@ -95,10 +105,12 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       const data = await res.json();
       
       if (data) {
-        const widgets = ((data.widgets as WidgetInstance[]) || []).filter(w => (w.type as string) !== "clock");
+        const widgets = ((data.widgets as WidgetInstance[]) || []).filter(
+          (w) => (w.type as string) !== "clock" && (w.type as string) !== "terminal"
+        );
         const layouts = { ...((data.layouts as { [key: string]: any[] }) || defaultLayouts) };
         if (layouts.lg) {
-          layouts.lg = layouts.lg.filter((l: any) => !l.i.startsWith("clock-"));
+          layouts.lg = layouts.lg.filter((l: any) => !l.i.startsWith("clock-") && !l.i.startsWith("terminal-"));
         }
         
         set({

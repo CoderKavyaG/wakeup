@@ -63,6 +63,12 @@ const getPortTechnology = (port: number): string => {
 };
 
 export async function GET() {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "Host introspection is disabled in production" },
+      { status: 403 }
+    );
+  }
   try {
     const session = await auth();
     if (!session?.user?.id) {

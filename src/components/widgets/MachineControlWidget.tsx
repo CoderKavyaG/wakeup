@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { getAgentUrl } from "@/lib/agentClient";
 import {
   useMachineConnection,
+  machineConnection,
   ListeningPort,
 } from "@/lib/machineConnection";
 import { useLayoutStore } from "@/store/useLayoutStore";
@@ -200,11 +201,7 @@ export function MachineControlWidget() {
     }
     setIsEditingPath(false);
     try {
-      await fetch(getAgentUrl("/register-workspace"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: next }),
-      });
+      await machineConnection.registerWorkspace(next);
     } catch {}
     await refreshSnapshot();
   };
@@ -234,12 +231,6 @@ export function MachineControlWidget() {
   const handleRunScript = async (script: string) => {
     if (!workspacePath) return;
     try {
-      const hasTerminal = widgets.some(
-        (w) => w.type === "terminal" && w.metadata?.initialCwd === workspacePath
-      );
-      if (!hasTerminal && mode === "local") {
-        await addWidget("terminal", { initialCwd: workspacePath });
-      }
       await launchScript(workspacePath, script);
     } catch {}
   };
@@ -264,6 +255,7 @@ export function MachineControlWidget() {
       expectedProcessName: stopTarget.processName,
       expectedStartedAt: stopTarget.startedAt,
       force,
+      confirmed: true,
     });
     setStopping(false);
     if (res.ok) {
@@ -381,11 +373,17 @@ export function MachineControlWidget() {
             {connState === "unauthorized" ? <Lock className="w-4 h-4" /> : <Terminal className="w-4 h-4" />}
           </div>
           <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white mb-1.5">
-            {connState === "unauthorized" ? "Agent Authentication Failed" : "Computer Offline"}
+            {connState === "unauthorized"
+              ? "Agent Authentication Failed"
+              : machines.length === 0
+                ? "No Machine Connected"
+                : "Computer Offline"}
           </h4>
           <p className="text-[11px] text-white/50 max-w-xs leading-relaxed mb-4">
             {lastError?.message ||
-              "Connect your computer with Wakeup Companion to manage projects, services, and active ports."}
+              (machines.length === 0
+                ? "Machine pairing is optional. Pair a computer with Wakeup Companion to inspect live CPU/RAM, listening ports, and local workspaces."
+                : "Your paired computer is offline. Start Wakeup Companion on your machine or retry the connection.")}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-2 mb-4">

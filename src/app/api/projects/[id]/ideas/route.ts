@@ -52,7 +52,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const body = await request.json();
-    const { content, source = "manual", status = "raw" } = body;
+    const {
+      content,
+      description,
+      problem,
+      solution,
+      category,
+      priority,
+      tags,
+      source = "manual",
+      status = "raw",
+    } = body;
 
     if (!content?.trim()) {
       return NextResponse.json({ error: "Content is required" }, { status: 400 });
@@ -61,6 +71,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const idea = await prisma.idea.create({
       data: {
         content: content.trim(),
+        description: typeof description === "string" ? description.trim() || null : null,
+        problem: typeof problem === "string" ? problem.trim() || null : null,
+        solution: typeof solution === "string" ? solution.trim() || null : null,
+        category: typeof category === "string" ? category.trim() || null : null,
+        priority: typeof priority === "string" ? priority.trim() || null : null,
+        tags: Array.isArray(tags) ? tags : [],
         source,
         status,
         projectId: id,

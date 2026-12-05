@@ -19,18 +19,23 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { githubToken: true, githubUsername: true }
+    });
+
     const { searchParams } = new URL(request.url);
-    const username = searchParams.get("username") || "coderkavyag";
+    const username = (searchParams.get("username") || user?.githubUsername || "").trim();
+
+    if (!username) {
+      return NextResponse.json({ error: "GitHub username not configured" }, { status: 400 });
+    }
     
     // Validate GitHub username pattern to prevent injection
     if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(username)) {
       return NextResponse.json({ error: "Invalid GitHub username format" }, { status: 400 });
     }
     
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { githubToken: true }
-    });
     let token = user?.githubToken ? decrypt(user.githubToken) : null;
     let tokenStatus: "valid" | "expired" | "not_configured" = token ? "valid" : "not_configured";
     

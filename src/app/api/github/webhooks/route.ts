@@ -14,7 +14,12 @@ function verifyWebhookSignature(payload: string, signature: string): boolean {
   hmac.update(payload);
   const digest = `sha256=${hmac.digest("hex")}`;
 
-  return crypto.timingSafeEqual(Buffer.from(digest), Buffer.from(signature));
+  const digestBuf = Buffer.from(digest);
+  const sigBuf = Buffer.from(signature);
+  if (digestBuf.length !== sigBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(digestBuf, sigBuf);
 }
 
 interface GithubWebhookPayload {

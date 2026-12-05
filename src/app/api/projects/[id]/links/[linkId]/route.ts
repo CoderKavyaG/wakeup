@@ -22,9 +22,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
     
-    await prisma.projectLink.delete({
-      where: { id: linkId }
+    const deleted = await prisma.projectLink.deleteMany({
+      where: { id: linkId, projectId: id },
     });
+    if (deleted.count === 0) {
+      return NextResponse.json({ error: "Link not found" }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
+import { decrypt } from "@/lib/encryption";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +94,8 @@ async function autoMatchVercel(githubUrl: string | null, liveUrl: string | null,
         }
       ];
     } else {
-      const headers = { Authorization: `Bearer ${user.vercelToken}` };
+      const token = decrypt(user.vercelToken);
+      const headers = { Authorization: `Bearer ${token}` };
       // 1. Personal workspace projects
       try {
         const res = await fetch("https://api.vercel.com/v9/projects?limit=50", { headers });
@@ -341,7 +343,57 @@ export async function PATCH(request: Request) {
     const userId = session.user.id;
 
     const body = await request.json();
-    const { id, ...updateData } = body;
+    const { id } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: "Project ID is required" }, { status: 400 });
+    }
+
+    const allowedFields = [
+      "name",
+      "description",
+      "status",
+      "tags",
+      "githubUrl",
+      "liveUrl",
+      "folderPath",
+      "sortOrder",
+      "summary",
+      "architectureNotes",
+      "deploymentInfo",
+      "screenshots",
+      "techStack",
+      "resumeBullet",
+      "interviewNotes",
+      "projectHealth",
+      "momentumScore",
+      "nextAction",
+      "completionPercentage",
+      "phase",
+      "coverImageUrl",
+      "ogImageUrl",
+      "faviconUrl",
+      "role",
+      "goals",
+      "workspace",
+      "type",
+      "priority",
+      "pinned",
+      "confidenceLevel",
+      "effortEstimate",
+      "potentialImpact",
+      "stage",
+      "vercelProjectId",
+      "health",
+      "healthSignals",
+    ] as const;
+
+    const updateData: Record<string, any> = {};
+    for (const field of allowedFields) {
+      if (body[field] !== undefined) {
+        updateData[field] = body[field];
+      }
+    }
 
     if ((updateData.githubUrl || updateData.liveUrl) && !updateData.vercelProjectId) {
       const match = await autoMatchVercel(updateData.githubUrl || null, updateData.liveUrl || null, userId);
@@ -359,10 +411,6 @@ export async function PATCH(request: Request) {
       if (favicon) {
         updateData.ogImageUrl = favicon;
       }
-    }
-
-    if (!id) {
-      return NextResponse.json({ error: "Project ID is required" }, { status: 400 });
     }
 
     // Verify ownership

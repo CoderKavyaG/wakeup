@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { resolvePublicHttpUrl } from "@/lib/publicUrlGuard";
 
 export async function GET(request: Request) {
   try {
@@ -15,12 +16,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Missing url parameter" }, { status: 400 });
     }
 
-    // Validate URL
-    let targetUrl: URL;
-    try {
-      targetUrl = new URL(url);
-    } catch {
-      return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
+    const targetUrl = await resolvePublicHttpUrl(url);
+    if (!targetUrl) {
+      return NextResponse.json({ error: "Invalid or blocked URL" }, { status: 400 });
     }
 
     // Abort fetch after 5 seconds to prevent hanging
@@ -29,6 +27,7 @@ export async function GET(request: Request) {
 
     const response = await fetch(targetUrl.href, {
       signal: controller.signal,
+      redirect: "manual",
       headers: {
         "User-Agent": "Wakeup/1.0 (Meta Fetcher)",
       },

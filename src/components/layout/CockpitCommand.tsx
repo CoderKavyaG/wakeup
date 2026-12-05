@@ -40,7 +40,6 @@ const ADD_WIDGET_OPTIONS = [
   { type: "github", name: "GitHub Monitor", desc: "Commits, streaks, and repo health", icon: <GitBranch className="w-4 h-4 text-primary" /> },
   { type: "focus", name: "Focus Panel", desc: "Tasks and brain dump", icon: <Crosshair className="w-4 h-4 text-primary" /> },
   { type: "machine", name: "Machine Control", desc: "Ports, launcher, workspace files", icon: <Terminal className="w-4 h-4 text-primary" /> },
-  { type: "terminal", name: "Terminal", desc: "Embedded terminal with agent connection", icon: <Terminal className="w-4 h-4 text-primary" /> },
 ];
 
 
@@ -333,11 +332,11 @@ export function CockpitCommand() {
         return;
       }
 
-      // Check if it's a fallback JSON response (no API key)
+      // Check if it's a fallback JSON response (no API key or pre-stream error)
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("application/json")) {
         const data = await res.json();
-        setStreamedAnswer(data.result || data.error || "No response.");
+        setStreamedAnswer(data.result || data.response || data.error || "No response.");
         setAnswerDone(true);
         setIsStreaming(false);
         return;
@@ -355,6 +354,10 @@ export function CockpitCommand() {
         const chunk = decoder.decode(value, { stream: true });
         accumulated += chunk;
         setStreamedAnswer(accumulated);
+      }
+
+      if (!accumulated.trim()) {
+        setStreamedAnswer("AI provider returned an empty response.");
       }
 
       setAnswerDone(true);
@@ -423,13 +426,13 @@ export function CockpitCommand() {
     if (lower === "sign out" || lower === "signout" || lower === "logout") {
       setConfirmation(`✓ Signing out...`);
       setInput("");
-      setTimeout(() => signOut({ callbackUrl: "/login" }), 1000);
+      setTimeout(() => signOut({ callbackUrl: "/" }), 1000);
       return true;
     }
 
     if (lower.startsWith("add ")) {
       const type = lower.replace("add ", "").trim();
-      if (["projects", "github", "focus", "machine", "terminal"].includes(type)) {
+      if (["projects", "github", "focus", "machine"].includes(type)) {
         addWidget(type as any);
         setConfirmation(`✓ Added ${type} widget`);
         setInput("");
@@ -727,6 +730,15 @@ export function CockpitCommand() {
                           Create task from this
                         </button>
                         <button
+                          onClick={() => {
+                            closeOverlay();
+                            window.dispatchEvent(new CustomEvent("wakeup:open-ai-settings"));
+                          }}
+                          className="text-[10px] text-amber-400 hover:text-amber-300 border border-amber-500/20 hover:border-amber-500/40 px-2 py-1 rounded-md font-mono transition-all bg-amber-500/5 hover:bg-amber-500/10 cursor-pointer"
+                        >
+                          AI Settings
+                        </button>
+                        <button
                           onClick={resetState}
                           className="text-[10px] text-muted-foreground/50 hover:text-muted-foreground font-mono transition-colors px-2 py-1"
                         >
@@ -798,7 +810,7 @@ export function CockpitCommand() {
                       </p>
                       <div className="grid grid-cols-2 gap-x-6 gap-y-2.5">
                         {[
-                          { prefix: "add <widget>", desc: "add projects, focus, machine, terminal" },
+                          { prefix: "add <widget>", desc: "add projects, github, focus, machine" },
                           { prefix: "task: <text>", desc: "Create a task instantly" },
                           { prefix: "note: <text>", desc: "Save a quick note" },
                           { prefix: "quicklinks", desc: "Toggle quick links side-panel" },

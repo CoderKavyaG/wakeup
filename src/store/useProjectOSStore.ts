@@ -3,7 +3,7 @@ import { create } from 'zustand'
 interface ProjectOSStore {
   isOpen: boolean
   selectedProjectId: string | null
-  activeTab: 'controlroom' | 'media'
+  activeTab: 'overview' | 'tasks' | 'ideas' | 'media'
   activePhase: 'launched' | 'in_development' | 'sketching' | 'idea'
   commandPaletteOpen: boolean
   searchQuery: string
@@ -20,13 +20,13 @@ interface ProjectOSStore {
 export const useProjectOSStore = create<ProjectOSStore>((set) => ({
   isOpen: false,
   selectedProjectId: null,
-  activeTab: 'controlroom',
+  activeTab: 'overview',
   activePhase: 'idea',
   commandPaletteOpen: false,
   searchQuery: '',
-  open: (projectId) => set({ isOpen: true, selectedProjectId: projectId || null }),
+  open: (projectId) => set({ isOpen: true, selectedProjectId: projectId || null, activeTab: 'overview' }),
   close: () => set({ isOpen: false }),
-  selectProject: (id) => set({ selectedProjectId: id, activeTab: 'controlroom' }),
+  selectProject: (id) => set({ selectedProjectId: id, activeTab: 'overview' }),
   setTab: (tab) => set({ activeTab: tab }),
   setPhase: (p) => set({ activePhase: p }),
   openCommandPalette: () => set({ commandPaletteOpen: true }),

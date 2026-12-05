@@ -4,7 +4,6 @@ import { useTaskStore } from "./useTaskStore";
 import { useNoteStore } from "./useNoteStore";
 import { useUrlStore } from "./useUrlStore";
 import { useLayoutStore } from "./useLayoutStore";
-import { useIdeaStore } from "./useIdeaStore";
 
 interface DerivedSignals {
   staleProjects: string[];
@@ -22,13 +21,33 @@ export interface VercelData {
   analytics: Record<string, any>;
 }
 
+export interface BootstrapAiState {
+  mode: "none" | "byok";
+  providerPreference: "auto" | "groq" | "openrouter";
+  allowWorkspaceCode: boolean;
+  hasGroqApiKey: boolean;
+  hasOpenrouterApiKey: boolean;
+}
+
+export interface BootstrapIdea {
+  id: string;
+  content: string;
+  status: string;
+  starred?: boolean;
+  source?: string;
+  projectId?: string | null;
+  project?: { id: string; name: string } | null;
+  createdAt: string;
+}
+
 interface BootstrapState {
   loaded: boolean;
   loading: boolean;
   error: string | null;
   derived: DerivedSignals | null;
   vercel: VercelData | null;
-  ai: { hasGroqApiKey: boolean; hasOpenrouterApiKey: boolean } | null;
+  ai: BootstrapAiState | null;
+  ideas: BootstrapIdea[];
   userId: string | null;
   telegramLinked: boolean;
   hasGithubToken: boolean;
@@ -36,6 +55,9 @@ interface BootstrapState {
   githubSignal: { currentStreak: number; longestStreak: number; todayContributions: number } | null;
   lastBootstrapped: number | null;
   bootstrap: (force?: boolean) => Promise<void>;
+  addIdea: (content: string, projectId?: string | null) => Promise<BootstrapIdea | undefined>;
+  toggleIdeaStar: (ideaId: string) => Promise<void>;
+  deleteIdea: (ideaId: string) => Promise<void>;
   setVercelToken: (token: string) => Promise<void>;
   removeVercelToken: () => Promise<void>;
 }
@@ -49,6 +71,7 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
   derived: null,
   vercel: null,
   ai: null,
+  ideas: [],
   userId: null,
   telegramLinked: false,
   hasGithubToken: false,
@@ -73,12 +96,12 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
             useTaskStore.getState().setTasks(cached.tasks ?? []);
             useNoteStore.getState().setNotes(cached.notes ?? []);
             useUrlStore.getState().setUrls(cached.urls ?? []);
-            useIdeaStore.getState().setIdeas(cached.ideas ?? []);
             set({
               loaded: true,
               derived: cached.derived ?? null,
               vercel: cached.vercel ?? null,
               ai: cached.ai ?? null,
+              ideas: Array.isArray(cached.ideas) ? cached.ideas : [],
               userId: cached.userId ?? null,
               telegramLinked: !!cached.telegramLinked,
               hasGithubToken: !!cached.hasGithubToken,
@@ -158,7 +181,6 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
       useTaskStore.getState().setTasks(data.tasks ?? []);
       useNoteStore.getState().setNotes(data.notes ?? []);
       useUrlStore.getState().setUrls(data.urls ?? []);
-      useIdeaStore.getState().setIdeas(data.ideas ?? []);
 
       if (typeof window !== "undefined") {
         try {
@@ -191,6 +213,7 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
         derived: data.derived ?? null,
         vercel: data.vercel ?? null,
         ai: data.ai ?? null,
+        ideas: Array.isArray(data.ideas) ? data.ideas : [],
         userId: data.userId ?? null,
         telegramLinked: !!data.telegramLinked,
         hasGithubToken: !!data.hasGithubToken,
@@ -202,6 +225,76 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
       const message = e instanceof Error ? e.message : "Bootstrap error";
       console.error("[bootstrap]", message);
       set({ loading: false, error: message });
+    }
+  },
+
+  addIdea: async (content, projectId = null) => {
+    const trimmed = content.trim();
+    if (!trimmed) return undefined;
+    const tempId = `temp-idea-${Date.now()}`;
+    const prev = get().ideas;
+    const optimistic: BootstrapIdea = {
+      id: tempId,
+      content: trimmed,
+      status: "raw",
+      starred: false,
+      source: "manual",
+      projectId,
+      createdAt: new Date().toISOString(),
+    };
+    set({ ideas: [optimistic, ...prev] });
+    try {
+      const res = await fetch("/api/ideas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: trimmed, projectId: projectId || null, source: "manual" }),
+      });
+      if (!res.ok) throw new Error("Failed to save idea");
+      const saved = (await res.json()) as BootstrapIdea;
+      set((state) => ({
+        ideas: state.ideas.map((item) => (item.id === tempId ? saved : item)),
+      }));
+      return saved;
+    } catch (err) {
+      set({ ideas: prev });
+      throw err;
+    }
+  },
+
+  toggleIdeaStar: async (ideaId) => {
+    const prev = get().ideas;
+    const target = prev.find((i) => i.id === ideaId);
+    if (!target) return;
+    const nextStarred = !target.starred;
+    set({
+      ideas: prev.map((i) => (i.id === ideaId ? { ...i, starred: nextStarred } : i)),
+    });
+    try {
+      const res = await fetch(`/api/ideas?ideaId=${encodeURIComponent(ideaId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ starred: nextStarred }),
+      });
+      if (!res.ok) throw new Error("Failed to update idea");
+      const saved = (await res.json()) as BootstrapIdea;
+      set((state) => ({
+        ideas: state.ideas.map((i) => (i.id === ideaId ? saved : i)),
+      }));
+    } catch {
+      set({ ideas: prev });
+    }
+  },
+
+  deleteIdea: async (ideaId) => {
+    const prev = get().ideas;
+    set({ ideas: prev.filter((i) => i.id !== ideaId) });
+    try {
+      const res = await fetch(`/api/ideas?ideaId=${encodeURIComponent(ideaId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete idea");
+    } catch {
+      set({ ideas: prev });
     }
   },
 
