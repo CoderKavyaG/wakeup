@@ -4,21 +4,32 @@ import { agentFetch } from "@/lib/agentFetch";
 
 export const dynamic = "force-dynamic";
 
-function extractAgentPath(requestUrl: string): string {
+const BLOCKED_PASS_THROUGH = ["/ws-token", "/restart"];
+
+function extractAgentPath(requestUrl: string): { path: string; pathname: string } {
   const { pathname, searchParams } = new URL(requestUrl);
   const subPath = pathname.replace(/^\/api\/machine/, "") || "/";
   const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
-  return `${subPath}${query}`;
+  return { path: `${subPath}${query}`, pathname: subPath };
 }
 
 export async function GET(request: Request) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "Legacy local agent proxy is only available in local development" },
+      { status: 403 }
+    );
+  }
   try {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
-    const agentPath = extractAgentPath(request.url);
+    const { path: agentPath, pathname } = extractAgentPath(request.url);
+    if (BLOCKED_PASS_THROUGH.includes(pathname)) {
+      return NextResponse.json({ error: "Endpoint is blocked" }, { status: 403 });
+    }
     const res = await agentFetch(agentPath, { method: "GET" });
     const payload = await res.json().catch(() => ({ error: "Invalid agent response" }));
 
@@ -34,13 +45,22 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (process.env.NODE_ENV === "production") {
+    return NextResponse.json(
+      { error: "Legacy local agent proxy is only available in local development" },
+      { status: 403 }
+    );
+  }
   try {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 
-    const agentPath = extractAgentPath(request.url);
+    const { path: agentPath, pathname } = extractAgentPath(request.url);
+    if (BLOCKED_PASS_THROUGH.includes(pathname)) {
+      return NextResponse.json({ error: "Endpoint is blocked" }, { status: 403 });
+    }
     const body = await request.json().catch(() => ({}));
     const res = await agentFetch(agentPath, { method: "POST", body });
     const payload = await res.json().catch(() => ({ error: "Invalid agent response" }));
