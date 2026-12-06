@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 
 interface CalendarEvent {
   id: string;
@@ -79,10 +79,11 @@ function escapeICSString(str: string): string {
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
 
     const { searchParams } = new URL(request.url);
@@ -167,10 +168,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const body = await request.json();
     const { action, provider, credentials } = body;
 

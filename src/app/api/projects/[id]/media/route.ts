@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { resolvePublicHttpUrl, safePublicFetchText } from "@/lib/publicUrlGuard";
 import {
   MAX_MEDIA_UPLOAD_BYTES,
@@ -75,10 +75,11 @@ async function fetchOGData(url: string) {
 // GET /api/projects/[id]/media — list media items
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { id } = await params;
 
@@ -104,10 +105,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 //   - JSON with { url, type, title?, description? } for link previews / external URLs
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { id } = await params;
 
@@ -238,10 +240,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 // DELETE /api/projects/[id]/media?mediaId=X — delete media item + file on disk
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { id } = await params;
 

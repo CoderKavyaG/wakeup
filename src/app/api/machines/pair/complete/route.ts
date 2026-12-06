@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, extractClientIp } from "@/lib/ratelimit";
+import { assertUserHasBetaAccess } from "@/lib/betaAccess";
 
 export async function POST(request: Request) {
   try {
@@ -31,8 +32,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Pairing token expired" }, { status: 410 });
     }
 
-    if (!token.approvedAt || !token.machineId) {
+    if (!token.approvedAt || !token.machineId || !token.ownerUserId) {
       return NextResponse.json({ status: "pending" });
+    }
+
+    const ownerAccess = await assertUserHasBetaAccess(token.ownerUserId);
+    if (!ownerAccess.allowed) {
+      return NextResponse.json({ error: ownerAccess.reason }, { status: 403 });
     }
 
     if (token.consumedAt) {

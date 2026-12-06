@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { assertUserHasBetaAccess } from "@/lib/betaAccess";
 
 interface IDECommand {
   command: string;
@@ -42,6 +43,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, message: "No registered user found in the system." },
         { status: 500 }
+      );
+    }
+    const access = await assertUserHasBetaAccess(owner.id);
+    if (!access.allowed) {
+      return NextResponse.json(
+        { success: false, message: access.message },
+        { status: 403 }
       );
     }
     const userId = owner.id;

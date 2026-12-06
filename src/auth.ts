@@ -4,6 +4,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { authConfig } from './auth.config'
 import { provisionUserIdentity } from '@/lib/userProvisioning'
 import { isLocalTestAuthEnabled, verifyLocalTestCredentials } from '@/lib/localTestAuth'
+import { ensureInitialAdminBootstrap } from '@/lib/betaAccess'
 
 const localTestProvider = isLocalTestAuthEnabled()
   ? [
@@ -69,6 +70,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             googleId: profile?.sub || account.providerAccountId,
           });
           user.id = provisioned.id;
+          await ensureInitialAdminBootstrap({
+            userId: provisioned.id,
+            email: provisioned.email,
+            emailVerified: profile?.email_verified === true,
+          });
         } catch (err) {
           console.error("Prisma error during Google signIn callback:", err);
           return false;

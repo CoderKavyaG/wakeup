@@ -99,9 +99,15 @@ async function main() {
 
     const newUserId = `test_${crypto.randomBytes(12).toString("hex")}`;
     await client.query(
+      `INSERT INTO "LaunchConfig" (id, mode, "emergencyPaused", "updatedAt")
+       VALUES ('global', 'PRIVATE_BETA', false, NOW())
+       ON CONFLICT (id) DO NOTHING`
+    );
+
+    await client.query(
       `INSERT INTO "User" (
-        id, email, name, avatar, role, "aiMode", "aiProviderPreference", "aiAllowWorkspaceCode"
-      ) VALUES ($1, $2, $3, $4, 'user', 'none', 'auto', false)`,
+        id, email, name, avatar, role, "accessStatus", "approvedAt", "aiMode", "aiProviderPreference", "aiAllowWorkspaceCode"
+      ) VALUES ($1, $2, $3, $4, 'user', 'ACTIVE', NOW(), 'none', 'auto', false)`,
       [newUserId, testEmail, testLabel, ""]
     );
 

@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, extractClientIp } from "@/lib/ratelimit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
 
   const ip = extractClientIp(request);
   const { allowed } = await checkDistributedRateLimit({

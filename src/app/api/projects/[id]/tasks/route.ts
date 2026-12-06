@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/projects/[id]/tasks - list project tasks, ordered by milestone then order
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { id } = await params;
 
@@ -40,10 +41,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 // POST /api/projects/[id]/tasks - create a project task
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { id } = await params;
 

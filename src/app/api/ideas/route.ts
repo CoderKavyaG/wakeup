@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -8,10 +8,11 @@ export const dynamic = "force-dynamic";
 // GET /api/ideas              — all ideas across all projects (global board)
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { searchParams } = new URL(request.url);
     const projectId = searchParams.get("projectId");
@@ -36,10 +37,11 @@ export async function GET(request: Request) {
 // POST /api/ideas — { content, projectId?, source?, status? }
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const body = await request.json();
     const { content, projectId, source = "manual", status = "raw" } = body;
@@ -70,10 +72,11 @@ export async function POST(request: Request) {
 // PATCH /api/ideas?ideaId=X — { status?, starred?, content? }
 export async function PATCH(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { searchParams } = new URL(request.url);
     const ideaId = searchParams.get("ideaId");
@@ -104,10 +107,11 @@ export async function PATCH(request: Request) {
 // DELETE /api/ideas?ideaId=X
 export async function DELETE(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const { searchParams } = new URL(request.url);
     const ideaId = searchParams.get("ideaId");

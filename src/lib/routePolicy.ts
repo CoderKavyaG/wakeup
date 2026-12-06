@@ -3,12 +3,20 @@ export const PUBLIC_ROUTES = new Set([
   "/privacy",
   "/terms",
   "/docs",
+  "/waitlist",
+  "/waitlist/verify",
+  "/waitlist/unsubscribe",
   "/robots.txt",
   "/sitemap.xml",
   "/opengraph-image",
 ]);
 
-export const PROTECTED_ROUTE_PREFIXES = ["/dashboard", "/pair"] as const;
+export const PROTECTED_ROUTE_PREFIXES = [
+  "/dashboard",
+  "/pair",
+  "/admin",
+  "/beta-access",
+] as const;
 
 export function isProtectedPageRoute(pathname: string): boolean {
   return PROTECTED_ROUTE_PREFIXES.some(

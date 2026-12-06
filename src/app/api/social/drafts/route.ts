@@ -1,12 +1,13 @@
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
   const userId = session.user.id;
 
   try {
@@ -21,10 +22,11 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
   const userId = session.user.id;
 
   try {
@@ -47,10 +49,11 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
   const userId = session.user.id;
 
   try {

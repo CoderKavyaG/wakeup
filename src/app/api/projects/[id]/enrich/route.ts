@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { prisma } from "@/lib/prisma";
 import { decrypt } from "@/lib/encryption";
 import {
@@ -41,10 +41,11 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
 
   const { id } = await context.params;
   const result = await gatherEnrichment(id, session.user.id, true);
@@ -63,10 +64,11 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
 
   const { id } = await context.params;
   const body = await request.json().catch(() => ({}));

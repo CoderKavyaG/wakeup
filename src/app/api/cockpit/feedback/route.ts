@@ -1,15 +1,15 @@
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
-    const userId = session.user.id;
+    const userId = betaGate.userId;
     const { query, response, rating } = await request.json();
 
     if (!query || !response || !rating) {

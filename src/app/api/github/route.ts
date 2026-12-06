@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { decrypt } from "@/lib/encryption";
 import { checkRateLimit } from "@/lib/ratelimit";
 
@@ -8,10 +8,11 @@ const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes cache TTL
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
 
     const { allowed } = checkRateLimit(`github:${userId}`, 10, 60_000);

@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { decrypt } from "@/lib/encryption";
 import { safeQuery } from "@/lib/db-safe";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const layoutId = `global-layout-${userId}`;
 
@@ -237,7 +238,7 @@ export async function GET(request: Request) {
         totalOverdue: overdueTasks.length,
         totalToday: todayTasks.length,
       },
-    });
+    }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Bootstrap failed";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -403,7 +404,7 @@ async function fetchVercelDataFromApi(userId: string, encryptedVercelToken: stri
         if (res) {
           vercelData.analytics[res.projectId] = res.analytics;
         }
-      });
+      }, { headers: { "Cache-Control": "no-store, private" } });
     }
   } catch (vercelError) {
     console.error("Vercel bootstrap fetch failed", vercelError);

@@ -207,6 +207,11 @@ model User {
   password      String?   // bcrypt hashed (optional for Google OAuth)
   googleId      String?   @unique
   role          String    @default("user") // "user", "admin"
+  accessStatus  String    @default("PENDING") // "PENDING" | "ACTIVE" | "SUSPENDED" | "REVOKED"
+  approvedAt    DateTime?
+  approvedByUserId String?
+  revokedAt     DateTime?
+  accessNote    String?
   avatar        String?
   vercelToken   String?   // Vercel API Integration Token
   githubToken   String?   // Encrypted GitHub Personal Access Token
@@ -447,6 +452,153 @@ model TelegramSession {
   activeProjectName String?
   expiresAt         DateTime
   updatedAt         DateTime @updatedAt
+}
+
+// ==========================================
+// PRIVATE BETA, WAITLIST, EMAIL & ADMIN
+// ==========================================
+
+model LaunchConfig {
+  id              String   @id @default("global")
+  mode            String   @default("PRIVATE_BETA") // "PRIVATE_BETA" | "OPEN_REGISTRATION" | "PAUSED"
+  emergencyPaused Boolean  @default(false)
+  updatedByUserId String?
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+}
+
+model WaitlistLead {
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  status               String    @default("PENDING_VERIFICATION") // "PENDING_VERIFICATION" | "CONFIRMED" | "INVITED" | "ACTIVATED" | "UNSUBSCRIBED" | "BOUNCED" | "COMPLAINED"
+  source               String?
+  utmSource            String?
+  utmMedium            String?
+  utmCampaign          String?
+  referrer             String?
+  marketingConsent     Boolean   @default(true)
+  tags                 String[]  @default([])
+  notes                String?   @db.Text
+  confirmedAt          DateTime?
+  unsubscribedAt       DateTime?
+  bouncedAt            DateTime?
+  complainedAt         DateTime?
+  invitedAt            DateTime?
+  activatedUserId      String?
+  unsubscribeTokenHash String    @unique
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  verificationTokens WaitlistVerificationToken[]
+  emailRecipients    EmailRecipient[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model WaitlistVerificationToken {
+  id         String    @id @default(cuid())
+  leadId     String
+  lead       WaitlistLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([leadId])
+  @@index([expiresAt])
+}
+
+model BetaInvitation {
+  id               String    @id @default(cuid())
+  email            String
+  tokenHash        String    @unique
+  status           String    @default("PENDING") // "PENDING" | "REDEEMED" | "REVOKED" | "EXPIRED"
+  expiresAt        DateTime
+  redeemedAt       DateTime?
+  redeemedByUserId String?
+  revokedAt        DateTime?
+  invitedByUserId  String
+  leadId           String?
+  note             String?
+  createdAt        DateTime  @default(now())
+
+  @@index([email])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model EmailCampaign {
+  id              String    @id @default(cuid())
+  subject         String
+  bodyMarkdown    String    @db.Text
+  templateKey     String    @default("founder_campaign")
+  recipientScope  String
+  recipientFilter Json?
+  status          String    @default("DRAFT") // "DRAFT" | "SENDING" | "SENT" | "PARTIAL_FAILURE"
+  idempotencyKey  String    @unique
+  intendedCount   Int       @default(0)
+  sentCount       Int       @default(0)
+  failedCount     Int       @default(0)
+  createdByUserId String
+  sentAt          DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  recipients EmailRecipient[]
+}
+
+model EmailRecipient {
+  id              String         @id @default(cuid())
+  campaignId      String?
+  campaign        EmailCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId          String?
+  lead            WaitlistLead?  @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  userId          String?
+  email           String
+  templateKey     String
+  resendMessageId String?        @unique
+  status          String         @default("QUEUED") // "QUEUED" | "SENT" | "DELIVERED" | "BOUNCED" | "COMPLAINED" | "FAILED" | "SUPPRESSED"
+  errorMessage    String?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  createdAt       DateTime       @default(now())
+
+  events EmailEvent[]
+
+  @@index([campaignId])
+  @@index([email])
+  @@index([status])
+}
+
+model EmailEvent {
+  id              String          @id @default(cuid())
+  resendMessageId String?
+  recipientId     String?
+  recipient       EmailRecipient? @relation(fields: [recipientId], references: [id], onDelete: SetNull)
+  eventType       String
+  payload         Json
+  occurredAt      DateTime
+  createdAt       DateTime        @default(now())
+
+  @@index([resendMessageId])
+  @@index([recipientId])
+}
+
+model AdminAuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String
+  actorEmail  String
+  action      String
+  targetType  String
+  targetId    String?
+  summary     String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([createdAt])
 }
 
 

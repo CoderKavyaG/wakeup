@@ -1,4 +1,4 @@
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { encrypt, decrypt } from "@/lib/encryption";
@@ -9,10 +9,11 @@ const VERCEL_API = 'https://api.vercel.com';
 // GET /api/vercel?type=analytics&projectId=X — visit stats for a specific project
 // GET /api/vercel?type=projects — list all Vercel projects (to match with Wakeup projects)
 export async function GET(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
   const userId = session.user.id;
 
   const user = await prisma.user.findUnique({
@@ -363,10 +364,11 @@ export async function GET(req: Request) {
 
 // POST /api/vercel — save Vercel token
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
   const userId = session.user.id;
 
   try {
@@ -393,10 +395,11 @@ export async function POST(req: Request) {
 
 // DELETE /api/vercel — remove Vercel token
 export async function DELETE() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
   const userId = session.user.id;
 
   try {

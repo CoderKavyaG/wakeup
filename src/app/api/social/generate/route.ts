@@ -1,5 +1,5 @@
 import { streamText } from "ai";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import {
   createSafeCockpitStreamResponse,
@@ -11,11 +11,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
-    const userId = session.user.id;
+    const userId = betaGate.userId;
 
     const { allowed } = await checkDistributedRateLimit({
       key: `social-generate:${userId}`,
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const authorName = session.user.name || "the developer";
+    const authorName = betaGate.user.name || "the developer";
     const voicePrompt = `You are generating a post for ${authorName}'s developer profile.
 Voice guidelines:
 - Technical, authentic, and direct.

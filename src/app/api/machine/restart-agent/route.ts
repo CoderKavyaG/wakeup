@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { spawn } from "child_process";
 import path from "path";
 import { agentFetch } from "@/lib/agentFetch";
@@ -11,10 +11,11 @@ export async function POST() {
       { status: 403 }
     );
   }
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
+    }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
 
   try {
     await agentFetch("/restart", { method: "POST", timeoutMs: 1500 }).catch(() => {});

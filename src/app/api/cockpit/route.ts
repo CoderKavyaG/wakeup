@@ -1,6 +1,6 @@
 import { streamText } from "ai";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { gatewayFetch } from "@/lib/gatewayClient";
 import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import {
@@ -39,10 +39,11 @@ function formatIdeaOrNoteContent(content: string): string {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
 
     const { allowed } = await checkDistributedRateLimit({

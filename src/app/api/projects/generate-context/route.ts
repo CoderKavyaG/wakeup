@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateText } from "ai";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import {
   classifyProviderError,
@@ -11,12 +11,11 @@ import {
 
 export async function POST(req: Request) {
   try {
-    const session = await auth();
-    const userId = session?.user?.id;
-
-    if (!userId) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const userId = betaGate.userId;
 
     const { allowed } = await checkDistributedRateLimit({
       key: `generate-context:${userId}`,

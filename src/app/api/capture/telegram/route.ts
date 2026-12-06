@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import { redeemTelegramLinkCode, type TelegramLinkStore } from "@/lib/telegramLink";
+import { assertUserHasBetaAccess } from "@/lib/betaAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +132,14 @@ export async function POST(req: NextRequest) {
       await sendTelegramMessage(
         chatId,
         "❌ This Telegram account isn't linked to a Wakeup account. Generate a one-time link code in Wakeup → Settings."
+      );
+      return Response.json({ ok: true });
+    }
+    const access = await assertUserHasBetaAccess(userId);
+    if (!access.allowed) {
+      await sendTelegramMessage(
+        chatId,
+        "🔒 Your Wakeup account does not currently have active private-beta access."
       );
       return Response.json({ ok: true });
     }

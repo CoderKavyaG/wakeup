@@ -4,7 +4,7 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import path from "path";
 import fs from "fs";
-import { auth } from "@/auth";
+import { requireBetaSession } from "@/lib/betaAccess";
 
 const execPromise = promisify(exec);
 
@@ -70,10 +70,11 @@ export async function GET() {
     );
   }
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    const betaGate = await requireBetaSession();
+    if (!betaGate.ok) {
+      return betaGate.response;
     }
+    const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
 
     // 1. Port scanning
     const portsToScan = [3000, 3001, 3002, 5000, 5173, 8000, 8080, 27017, 5432, 6379];

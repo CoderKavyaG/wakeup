@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyGatewayInternalSecret } from "@/lib/gatewayClient";
 import { filterAuthorizedCapabilities } from "@/lib/machineAuth";
+import { assertUserHasBetaAccess } from "@/lib/betaAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,11 @@ export async function GET(request: Request) {
 
   if (!machine) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+
+  const access = await assertUserHasBetaAccess(machine.ownerUserId);
+  if (!access.allowed) {
+    return NextResponse.json({ error: access.reason }, { status: 403 });
   }
 
   return NextResponse.json({
