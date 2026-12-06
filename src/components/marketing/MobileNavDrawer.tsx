@@ -44,22 +44,22 @@ export function MobileNavDrawer() {
         aria-expanded={open}
         aria-controls="mobile-marketing-menu"
         aria-label={open ? "Close navigation menu" : "Open navigation menu"}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#171916]/15 bg-[#FCFBF8]/80 text-[#171916] transition-colors hover:border-[#126B56] hover:text-[#126B56] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#126B56]"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/15 bg-white text-[#111315] transition-colors hover:border-[#0E684E] hover:text-[#0E684E] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E]"
       >
         {open ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
       </button>
 
       {open && (
-        <div className="fixed inset-x-0 top-16 bottom-0 z-50 md:hidden">
+        <div className="fixed inset-x-0 top-[72px] bottom-0 z-50 md:hidden">
           <div
             aria-hidden="true"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-[#171916]/35 backdrop-blur-xs"
+            className="absolute inset-0 bg-[#111315]/35 backdrop-blur-xs"
           />
           <nav
             id="mobile-marketing-menu"
             aria-label="Mobile navigation"
-            className="relative max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-[#171916]/15 bg-[#F4F1EA] px-5 py-6 shadow-2xl"
+            className="relative max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-b border-black/10 bg-white px-5 py-6 shadow-2xl"
           >
             <div className="space-y-1 divide-y divide-[#171916]/10 border-y border-[#171916]/10">
               {SECTION_LINKS.map((item) => (
@@ -106,10 +106,14 @@ export function MobileNavDrawer() {
 
             <div className="mt-5 space-y-3">
               <GoogleSignInButton
-                label="Continue with Google"
+                label="Open Wakeup"
+                showGoogleIcon={false}
                 size="md"
                 className="w-full justify-center"
               />
+              <p className="text-center text-[11.5px] text-[#5A5D57]">
+                Uses Google sign-in for your private workspace.
+              </p>
               <MobileDesktopHandoff variant="muted" compact />
             </div>
           </nav>

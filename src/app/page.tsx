@@ -1,5 +1,5 @@
 import { MarketingHeader } from "@/components/marketing/MarketingHeader";
-import { OpticalPrismHero } from "@/components/marketing/OpticalPrismHero";
+import { WorkstationHero } from "@/components/marketing/WorkstationHero";
 import { WorkspaceShowcase } from "@/components/marketing/WorkspaceShowcase";
 import { MachineArchitectureSection } from "@/components/marketing/MachineArchitectureSection";
 import { AiControlSection } from "@/components/marketing/AiControlSection";
@@ -40,7 +40,7 @@ export default function MarketingPage() {
   return (
     <div
       style={{ fontFamily: "var(--font-body)" }}
-      className="min-h-screen w-full overflow-x-clip bg-[#F4F1EA] text-[#171916] selection:bg-[#62D9B2]/35"
+      className="min-h-screen w-full overflow-x-clip bg-white text-[#111315] selection:bg-[#10B57E]/20"
     >
       <script
         type="application/ld+json"
@@ -48,7 +48,7 @@ export default function MarketingPage() {
       />
       <MarketingHeader />
       <main>
-        <OpticalPrismHero />
+        <WorkstationHero />
         <WorkspaceShowcase />
         <MachineArchitectureSection />
         <AiControlSection />

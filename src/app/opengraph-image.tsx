@@ -10,8 +10,8 @@ export default function OpenGraphImage() {
         style={{
           width: "100%",
           height: "100%",
-          background: "#F4F1EA",
-          color: "#171916",
+          background: "#FFFFFF",
+          color: "#111315",
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
@@ -23,17 +23,17 @@ export default function OpenGraphImage() {
             style={{
               width: 48,
               height: 48,
-              borderRadius: 10,
-              background: "#141413",
+              borderRadius: 12,
+              background: "#0B0D0C",
               color: "#10B57E",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              fontSize: 28,
+              fontSize: 22,
               fontWeight: 700,
             }}
           >
-            W
+            wō
           </div>
           <div style={{ fontSize: 30, fontWeight: 700, letterSpacing: -1, display: "flex" }}>
             wakeup
@@ -46,22 +46,22 @@ export default function OpenGraphImage() {
               display: "flex",
               flexWrap: "wrap",
               gap: 16,
-              fontSize: 62,
+              fontSize: 64,
               fontWeight: 600,
               lineHeight: 1.05,
               letterSpacing: -2,
             }}
           >
-            <span>Build without</span>
-            <span style={{ color: "#126B56" }}>losing the thread.</span>
+            <span>Your day starts</span>
+            <span style={{ color: "#0E684E", fontStyle: "italic" }}>in one place.</span>
           </div>
           <div style={{ fontSize: 26, color: "#4C4F4A", display: "flex" }}>
-            Keep your projects, tasks and development machine connected in one workspace.
+            Projects, focus, ideas, and your development machine — in one personal operating system.
           </div>
         </div>
 
         <div style={{ fontSize: 20, color: "#5A5D57", display: "flex" }}>
-          Projects OS - Focus capture - Cockpit (Cmd+K) - No-AI default - Scoped Windows pairing
+          Projects OS · Focus Capture · Cockpit (Cmd+K) · No-AI Default · Windows Companion
         </div>
       </div>
     ),

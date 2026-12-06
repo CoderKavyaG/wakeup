@@ -3,6 +3,7 @@ import {
   Bricolage_Grotesque,
   Geist,
   Geist_Mono,
+  Instrument_Serif,
   Plus_Jakarta_Sans,
 } from "next/font/google";
 import "./globals.css";
@@ -32,13 +33,20 @@ const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
 });
 
+const instrumentSerif = Instrument_Serif({
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-next-editorial",
+  subsets: ["latin"],
+});
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F4F1EA" },
-    { media: "(prefers-color-scheme: dark)", color: "#070709" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0D0C" },
   ],
 };
 
@@ -51,11 +59,11 @@ export const metadata: Metadata = {
     title: "Wakeup",
   },
   title: {
-    default: "Wakeup — Build without losing the thread",
+    default: "Wakeup — Your day starts in one place",
     template: "%s — Wakeup",
   },
   description:
-    "Keep your projects, tasks and development machine connected in one workspace.",
+    "Projects, focus, ideas, and your development machine — brought together in one personal operating system.",
   alternates: {
     canonical: "/",
   },
@@ -63,17 +71,17 @@ export const metadata: Metadata = {
     ? { robots: { index: false, follow: false } }
     : {}),
   openGraph: {
-    title: "Wakeup — Build without losing the thread.",
+    title: "Wakeup — Your day starts in one place.",
     description:
-      "Keep your projects, tasks and development machine connected in one workspace.",
+      "Projects, focus, ideas, and your development machine — brought together in one personal operating system.",
     url: "/",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Wakeup — Build without losing the thread",
+    title: "Wakeup — Your day starts in one place",
     description:
-      "Keep your projects, tasks and development machine connected in one workspace.",
+      "Projects, focus, ideas, and your development machine — brought together in one personal operating system.",
   },
   icons: {
     icon: [
@@ -95,7 +103,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${geistSans.variable} ${geistMono.variable} ${bricolage.variable} ${plusJakarta.variable} h-full antialiased`}
+      className={`dark ${geistSans.variable} ${geistMono.variable} ${bricolage.variable} ${plusJakarta.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans">
         <SessionProvider>

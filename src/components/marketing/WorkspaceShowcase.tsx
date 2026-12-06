@@ -25,7 +25,7 @@ const PRODUCT_SCREENSHOTS: ShowcaseScreenshot[] = [
     width: 1280,
     height: 800,
     alt: "Wakeup ProjectsWidget displaying active local and linked projects in the dark workspace",
-    caption: "ProjectsWidget rendered from the live Wakeup component using synthetic project fixtures.",
+    caption: "Organize active repositories, local builds, and manual projects in one registry.",
   },
   {
     id: "focus-shot",
@@ -34,7 +34,7 @@ const PRODUCT_SCREENSHOTS: ShowcaseScreenshot[] = [
     width: 1280,
     height: 800,
     alt: "Wakeup FocusPanelWidget showing Today's Focus tasks, @project tags, and Brain Dump capture",
-    caption: "FocusPanelWidget with deterministic @project and date parsing in No-AI mode.",
+    caption: "Capture daily priorities, @project links, and quick notes without leaving your keyboard.",
   },
   {
     id: "machine-shot",
@@ -43,7 +43,7 @@ const PRODUCT_SCREENSHOTS: ShowcaseScreenshot[] = [
     width: 1280,
     height: 800,
     alt: "Wakeup MachineControlWidget showing paired workstation telemetry, ports, and project quick launch",
-    caption: "MachineControlWidget displaying scoped telemetry, listening ports, and registered project paths.",
+    caption: "Inspect listening local ports and registered project folders from your browser.",
   },
   {
     id: "mobile-shot",
@@ -52,7 +52,7 @@ const PRODUCT_SCREENSHOTS: ShowcaseScreenshot[] = [
     width: 430,
     height: 880,
     alt: "Wakeup MobileWorkspaceShell on a 390px viewport showing Focus counts, Quick Capture, and Active Projects",
-    caption: "MobileWorkspaceShell responsive view for capture, tasks, and read-only machine status.",
+    caption: "Capture tasks and check active projects from your phone.",
     isMobile: true,
   },
 ];
@@ -177,12 +177,12 @@ export function WorkspaceShowcase() {
         p.id !== activeProject.id
           ? p
           : {
-              ...p,
-              tasks: [
-                { id: `d-${Date.now()}`, title: cleanTitle, dueLabel, kind, done: false },
-                ...p.tasks,
-              ],
-            }
+            ...p,
+            tasks: [
+              { id: `d-${Date.now()}`, title: cleanTitle, dueLabel, kind, done: false },
+              ...p.tasks,
+            ],
+          }
       )
     );
     setDraft("");
@@ -203,9 +203,8 @@ export function WorkspaceShowcase() {
       id: "context",
       label: `Open context — ${activeProject.name}`,
       area: "Projects OS",
-      detail: `${activeProject.summary} ${
-        activeProject.tasks.filter((t) => !t.done).length
-      } open items and ${activeProject.ideas.length} notes active.`,
+      detail: `${activeProject.summary} ${activeProject.tasks.filter((t) => !t.done).length
+        } open items and ${activeProject.ideas.length} notes active.`,
     },
     {
       id: "capture",
@@ -238,51 +237,51 @@ export function WorkspaceShowcase() {
   const currentCommand = commands.find((c) => c.id === selectedCmd) ?? commands[0];
 
   return (
-    <section id="workspace" className="scroll-mt-16 w-full border-b border-[#171916]/10 bg-[#F7F5EE]">
-      <div className="mx-auto max-w-[1320px] border-x border-[#171916]/8">
-        {/* Top Architectural Header Strip — Zero Card Bloat */}
-        <div className="flex flex-col justify-between gap-8 px-5 py-16 sm:px-8 lg:flex-row lg:items-end lg:px-12 lg:py-20">
+    <section id="workspace" className="scroll-mt-16 w-full border-b border-black/[0.07] bg-[#F7F8F7]">
+      <div className="mx-auto max-w-[1280px]">
+        {/* Top Architectural Header Strip */}
+        <div className="flex flex-col justify-between gap-8 px-4 pt-20 pb-12 sm:px-8 sm:pt-24 sm:pb-14 lg:flex-row lg:items-end lg:px-10 lg:pt-28 lg:pb-16">
           <div className="max-w-2xl">
-            <h2 className="font-[family-name:var(--font-display)] text-[clamp(2rem,3.9vw,3.25rem)] font-medium leading-[1.06] tracking-[-0.032em] text-[#171916]">
+            <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[#0E684E]">
+              01 · Workspace &amp; Focus
+            </p>
+            <h2 className="font-[family-name:var(--font-display)] text-[clamp(1.95rem,3.6vw,3rem)] font-medium leading-[1.08] tracking-[-0.03em] text-[#111315]">
               One surface for projects, focus capture and Cockpit.
             </h2>
-            <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-[#4C4F4A]">
+            <p className="mt-4 max-w-[52ch] text-[16px] leading-[1.65] text-[#4C4F4A]">
               Keep project context, ordinary task capture, and keyboard navigation aligned—before any external AI is even enabled.
             </p>
           </div>
 
-          {/* Clean Underline View Switch (No Pill Tabs) */}
-          <div className="flex flex-wrap items-center gap-6 border-b border-[#171916]/14">
+          {/* Clean Underline View Switch */}
+          <div className="flex flex-wrap items-center gap-6 border-b border-black/12">
             <button
               type="button"
               onClick={() => setModeView("screenshots")}
-              className={`-mb-px border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${
-                modeView === "screenshots"
-                  ? "border-[#126B56] text-[#171916]"
-                  : "border-transparent text-[#6A6E67] hover:text-[#171916]"
-              }`}
+              className={`-mb-px border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${modeView === "screenshots"
+                ? "border-[#0E684E] text-[#111315]"
+                : "border-transparent text-[#5A5D57] hover:text-[#111315]"
+                }`}
             >
-              Product Screenshots
+              Workspace
             </button>
             <button
               type="button"
               onClick={() => setModeView("projects")}
-              className={`-mb-px border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${
-                modeView === "projects"
-                  ? "border-[#126B56] text-[#171916]"
-                  : "border-transparent text-[#6A6E67] hover:text-[#171916]"
-              }`}
+              className={`-mb-px border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${modeView === "projects"
+                ? "border-[#0E684E] text-[#111315]"
+                : "border-transparent text-[#5A5D57] hover:text-[#111315]"
+                }`}
             >
-              Interactive Demo (Simulated)
+              Live Preview
             </button>
             <button
               type="button"
               onClick={() => setModeView("cockpit")}
-              className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${
-                modeView === "cockpit"
-                  ? "border-[#126B56] text-[#171916]"
-                  : "border-transparent text-[#6A6E67] hover:text-[#171916]"
-              }`}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-[14.5px] font-medium transition-colors cursor-pointer ${modeView === "cockpit"
+                ? "border-[#0E684E] text-[#111315]"
+                : "border-transparent text-[#5A5D57] hover:text-[#111315]"
+                }`}
             >
               <span>Cockpit</span>
               <kbd className="font-mono text-xs text-[#5A5D57]">⌘K</kbd>
@@ -290,8 +289,9 @@ export function WorkspaceShowcase() {
           </div>
         </div>
 
-        {/* Edge-to-Edge Dark Wakeup Product Canvas (Authentic #090A0C OS Surface) */}
-        <div className="border-t border-[#171916]/15 bg-[#090A0C] text-[#F4F4F5]">
+        {/* Deep Charcoal Wakeup Product Canvas with Consistent Horizontal Framing */}
+        <div className="px-4 pb-20 sm:px-8 sm:pb-24 lg:px-10 lg:pb-28">
+          <div className="overflow-hidden rounded-2xl border border-black/10 bg-[#0B0C0F] text-[#F4F4F5] shadow-[0_24px_60px_-24px_rgba(17,19,21,0.22)]">
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Project Index Rail */}
             <aside
@@ -315,16 +315,14 @@ export function WorkspaceShowcase() {
                         setActiveId(p.id);
                         setModeView("projects");
                       }}
-                      className={`flex w-full items-start justify-between gap-4 px-6 py-5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62D9B2] focus-visible:ring-inset ${
-                        isActive ? "bg-white/[0.04]" : "hover:bg-white/[0.02]"
-                      }`}
+                      className={`flex w-full items-start justify-between gap-4 px-6 py-5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#62D9B2] focus-visible:ring-inset ${isActive ? "bg-white/[0.04]" : "hover:bg-white/[0.02]"
+                        }`}
                     >
                       <div>
                         <div className="flex items-center gap-2.5 text-[15px] font-medium text-white">
                           <span
-                            className={`h-2 w-2 rounded-full ${
-                              isActive ? "bg-[#62D9B2]" : "bg-white/35"
-                            }`}
+                            className={`h-2 w-2 rounded-full ${isActive ? "bg-[#62D9B2]" : "bg-white/35"
+                              }`}
                           />
                           <span>{p.name}</span>
                         </div>
@@ -359,19 +357,18 @@ export function WorkspaceShowcase() {
                             key={shot.id}
                             type="button"
                             onClick={() => setActiveShotId(shot.id)}
-                            className={`rounded-md border px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${
-                              selected
-                                ? "border-[#62D9B2]/60 bg-[#62D9B2]/15 text-[#62D9B2]"
-                                : "border-white/10 bg-white/[0.03] text-white/65 hover:text-white"
-                            }`}
+                            className={`rounded-md border px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${selected
+                              ? "border-[#62D9B2]/60 bg-[#62D9B2]/15 text-[#62D9B2]"
+                              : "border-white/10 bg-white/[0.03] text-white/65 hover:text-white"
+                              }`}
                           >
                             {shot.label}
                           </button>
                         );
                       })}
                     </div>
-                    <span className="font-mono text-[11px] text-white/50">
-                      Captured from real components · Synthetic fixtures
+                    <span className="font-mono text-[11px] text-white/45">
+                      Wakeup Desktop &amp; Mobile
                     </span>
                   </div>
 
@@ -538,9 +535,8 @@ export function WorkspaceShowcase() {
                             key={cmd.id}
                             type="button"
                             onClick={() => setSelectedCmd(cmd.id)}
-                            className={`flex w-full items-center justify-between gap-3 py-3.5 text-left text-sm transition-colors cursor-pointer ${
-                              isSel ? "text-white font-medium" : "text-white/55 hover:text-white"
-                            }`}
+                            className={`flex w-full items-center justify-between gap-3 py-3.5 text-left text-sm transition-colors cursor-pointer ${isSel ? "text-white font-medium" : "text-white/55 hover:text-white"
+                              }`}
                           >
                             <span>{cmd.label}</span>
                             <span className="text-xs text-[#62D9B2]">{cmd.area}</span>
@@ -566,6 +562,7 @@ export function WorkspaceShowcase() {
                 </div>
               )}
             </div>
+          </div>
           </div>
         </div>
       </div>
