@@ -22,6 +22,7 @@ import {
   RotateCcw
 } from "lucide-react";
 import { useLayoutStore } from "@/store/useLayoutStore";
+import { useBootstrapStore } from "@/store/useBootstrapStore";
 import { signOut } from "next-auth/react";
 
 export default function ProjectOSCommandPalette({ 
@@ -307,6 +308,7 @@ export default function ProjectOSCommandPalette({
       category: "System",
       icon: <LogOut className="w-3.5 h-3.5 text-red-400" />,
       action: () => {
+        useBootstrapStore.getState().clearCache();
         signOut({ callbackUrl: "/" });
         closeCommandPalette();
       }

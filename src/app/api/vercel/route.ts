@@ -136,7 +136,7 @@ export async function GET(req: Request) {
       const CACHE_TTL = 5 * 60 * 1000; // 5 minutes TTL
       
       const fetchFresh = async () => {
-        let urlStr = `${VERCEL_API}/v6/deployments?limit=10&projectId=${vercelProjectId}`;
+        const urlStr = `${VERCEL_API}/v6/deployments?limit=10&projectId=${vercelProjectId}`;
         let res = await fetch(urlStr, { headers });
         
         if (!res.ok) {

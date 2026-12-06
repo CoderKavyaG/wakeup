@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Server, Cpu, MemoryStick, RefreshCw, Monitor } from "lucide-react";
+import { AlertTriangle, Cpu, MemoryStick, Monitor, RefreshCw, Server, WifiOff } from "lucide-react";
 import { canUseReadOnlyMobileMachineSnapshot } from "@/lib/responsiveMode";
 
-interface MobileMachineRecord {
+export interface MobileMachineRecord {
   id: string;
   displayName: string;
   platform: string;
@@ -33,7 +33,34 @@ interface ReadOnlyWorkspaceSummary {
   uncommitted?: number;
 }
 
-export function MobileReadOnlyMachineCard() {
+type DerivedMachineStatus =
+  | { kind: "unavailable"; label: string; tone: "rose" }
+  | { kind: "unpaired"; label: string; tone: "neutral" }
+  | { kind: "connected"; label: string; tone: "emerald" }
+  | { kind: "needs_attention"; label: string; tone: "amber" }
+  | { kind: "disconnected"; label: string; tone: "muted" };
+
+function deriveMachineStatus(
+  machine: MobileMachineRecord | null,
+  error: string | null
+): DerivedMachineStatus {
+  if (error) return { kind: "unavailable", label: "Unavailable", tone: "rose" };
+  if (!machine) return { kind: "unpaired", label: "Not paired", tone: "neutral" };
+  if (machine.online) {
+    return canUseReadOnlyMobileMachineSnapshot(machine)
+      ? { kind: "connected", label: "Connected", tone: "emerald" }
+      : { kind: "needs_attention", label: "Needs attention", tone: "amber" };
+  }
+  return { kind: "disconnected", label: "Disconnected", tone: "muted" };
+}
+
+export function MobileReadOnlyMachineCard({
+  compact = false,
+  onOpenMachineTab,
+}: {
+  compact?: boolean;
+  onOpenMachineTab?: () => void;
+}) {
   const [machines, setMachines] = useState<MobileMachineRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +84,10 @@ export function MobileReadOnlyMachineCard() {
     setError(null);
     try {
       const res = await fetch("/api/machines", { cache: "no-store" });
-      if (!res.ok) throw new Error("Unable to check paired machines");
+      if (res.status === 401) {
+        throw new Error("Session expired. Sign in again to check paired machines.");
+      }
+      if (!res.ok) throw new Error("Machine relay unavailable right now.");
       const data = await res.json();
       const list = Array.isArray(data.machines) ? (data.machines as MobileMachineRecord[]) : [];
       applyMachineList(list);
@@ -72,7 +102,10 @@ export function MobileReadOnlyMachineCard() {
     let active = true;
     fetch("/api/machines", { cache: "no-store" })
       .then((res) => {
-        if (!res.ok) throw new Error("Unable to check paired machines");
+        if (res.status === 401) {
+          throw new Error("Session expired. Sign in again to check paired machines.");
+        }
+        if (!res.ok) throw new Error("Machine relay unavailable right now.");
         return res.json();
       })
       .then((data) => {
@@ -93,6 +126,7 @@ export function MobileReadOnlyMachineCard() {
 
   const activeMachine = machines.find((m) => m.id === selectedId) || machines[0] || null;
   const canInspectSnapshot = canUseReadOnlyMobileMachineSnapshot(activeMachine);
+  const status = deriveMachineStatus(activeMachine, error);
 
   const handleLoadReadOnlySnapshot = async () => {
     if (!activeMachine || !canInspectSnapshot) return;
@@ -105,6 +139,9 @@ export function MobileReadOnlyMachineCard() {
         body: JSON.stringify({ action: "machine.snapshot", payload: {} }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        throw new Error("Session expired. Please sign in again.");
+      }
       if (!res.ok || data.status !== "success" || !data.result) {
         throw new Error(data.error || "Machine snapshot unavailable");
       }
@@ -133,40 +170,106 @@ export function MobileReadOnlyMachineCard() {
     }
   };
 
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={onOpenMachineTab}
+        className="w-full rounded-xl border border-white/[0.06] bg-[#0d0d10] px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors hover:border-white/15 cursor-pointer"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            className={`h-2 w-2 rounded-full shrink-0 ${
+              status.tone === "emerald"
+                ? "bg-emerald-400"
+                : status.tone === "amber"
+                  ? "bg-amber-400"
+                  : status.tone === "rose"
+                    ? "bg-rose-400"
+                    : "bg-white/30"
+            }`}
+          />
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-white truncate">
+              {loading
+                ? "Checking paired machine…"
+                : activeMachine
+                  ? activeMachine.displayName
+                  : "Local Machine"}
+            </div>
+            <div className="text-xs text-white/50 truncate">
+              {loading
+                ? "Fetching presence state"
+                : error
+                  ? "Relay unavailable"
+                  : activeMachine
+                    ? `Paired · ${status.label}`
+                    : "Not paired yet — inspect setup"}
+            </div>
+          </div>
+        </div>
+        <span className="shrink-0 font-mono text-[11px] text-[#7C5CFC]">Machine →</span>
+      </button>
+    );
+  }
+
+  const badgeCls =
+    status.tone === "emerald"
+      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
+      : status.tone === "amber"
+        ? "border-amber-500/30 bg-amber-500/15 text-amber-300"
+        : status.tone === "rose"
+          ? "border-rose-500/30 bg-rose-500/15 text-rose-300"
+          : "border-white/10 bg-white/5 text-white/60";
+
   return (
     <section
       aria-label="Paired Machine Status (Read-Only)"
-      className="rounded-xl border border-white/[0.06] bg-[#0f0f11] p-4 space-y-3"
+      className="space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Server className="h-4 w-4 text-amber-400 shrink-0" />
-          <h2 className="text-[11px] font-mono font-bold uppercase tracking-wider text-white/80 truncate">
-            Machine Status · Read-Only
+          <Server className="h-4 w-4 text-emerald-400 shrink-0" />
+          <h2 className="text-sm font-semibold text-white truncate">
+            Machine Status
           </h2>
+          <span className="rounded-full border border-white/10 bg-[#0d0d10] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white/55">
+            Read-Only
+          </span>
         </div>
         <button
           type="button"
           onClick={() => void loadMachines()}
           disabled={loading}
           aria-label="Refresh machine status"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.06] bg-[#141417] text-white/60 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#0f0f11] text-white/70 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
         </button>
       </div>
 
       {loading && machines.length === 0 ? (
-        <div className="py-3 text-xs text-white/45 font-mono">Checking paired workstations…</div>
+        <div className="rounded-xl border border-white/[0.06] bg-[#0f0f11] p-4 space-y-2.5">
+          <div className="h-4 w-36 rounded bg-white/[0.05] animate-pulse" />
+          <div className="h-3 w-52 rounded bg-white/[0.04] animate-pulse" />
+        </div>
       ) : error ? (
-        <div className="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-          {error}
+        <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-4 space-y-2">
+          <div className="flex items-center gap-2 text-sm font-medium text-rose-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>Unavailable</span>
+          </div>
+          <p className="text-xs leading-relaxed text-rose-200/80">{error}</p>
         </div>
       ) : machines.length === 0 ? (
-        <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-3 text-xs text-white/60 space-y-1">
-          <p className="font-medium text-white/85">No Windows workstation paired yet</p>
-          <p className="text-[11px] text-white/45 leading-relaxed">
-            Pair your Windows computer on desktop via <span className="font-mono text-white/75">/pair</span> to monitor online presence and read-only dev ports from mobile.
+        <div className="rounded-xl border border-white/[0.06] bg-[#0f0f11] p-4 space-y-2">
+          <div className="flex items-center gap-2 text-sm font-medium text-white">
+            <WifiOff className="h-4 w-4 text-white/45 shrink-0" />
+            <span>No Windows workstation paired</span>
+          </div>
+          <p className="text-xs text-white/55 leading-relaxed">
+            Run <code className="font-mono text-white/80">node wakeup-agent/index.js --pair</code> on your Windows machine and approve the code on desktop via{" "}
+            <code className="font-mono text-white/80">/pair</code> to monitor live presence, ports, and workspace branches here.
           </p>
         </div>
       ) : (
@@ -183,10 +286,10 @@ export function MobileReadOnlyMachineCard() {
                     setSnapshotWorkspaces(null);
                     setSnapshotError(null);
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-mono transition-colors cursor-pointer ${
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-mono transition-colors cursor-pointer ${
                     m.id === activeMachine?.id
                       ? "border-[#7C5CFC]/50 bg-[#7C5CFC]/15 text-white"
-                      : "border-white/10 bg-[#141417] text-white/60"
+                      : "border-white/10 bg-[#0f0f11] text-white/60"
                   }`}
                 >
                   <span
@@ -194,68 +297,83 @@ export function MobileReadOnlyMachineCard() {
                       m.online ? "bg-emerald-400" : "bg-white/30"
                     }`}
                   />
-                  <span className="truncate max-w-[120px]">{m.displayName}</span>
+                  <span className="truncate max-w-[140px]">{m.displayName}</span>
                 </button>
               ))}
             </div>
           )}
 
           {activeMachine && (
-            <div className="rounded-lg border border-white/[0.06] bg-[#141417] p-3 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
+            <div className="rounded-xl border border-white/[0.06] bg-[#0f0f11] p-4 space-y-3.5">
+              <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span
                       className={`h-2 w-2 rounded-full shrink-0 ${
-                        activeMachine.online ? "bg-emerald-400" : "bg-white/30"
+                        status.tone === "emerald"
+                          ? "bg-emerald-400"
+                          : status.tone === "amber"
+                            ? "bg-amber-400"
+                            : "bg-white/30"
                       }`}
                     />
-                    <span className="text-sm font-medium text-white truncate">
+                    <span className="text-base font-semibold text-white truncate">
                       {activeMachine.displayName}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] font-mono text-white/45 truncate">
+                  <p className="mt-1 text-xs font-mono text-white/50 truncate">
                     {activeMachine.hostname} · {activeMachine.platform} · v{activeMachine.agentVersion}
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-mono uppercase tracking-wider ${
-                    activeMachine.online
-                      ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
-                      : "border-white/10 bg-white/5 text-white/50"
-                  }`}
+                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider ${badgeCls}`}
                 >
-                  {activeMachine.online ? "Online" : "Offline"}
+                  {status.label}
                 </span>
               </div>
 
+              {status.kind === "needs_attention" && (
+                <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200/90 leading-relaxed">
+                  Workstation is online, but the <code className="font-mono">machine.snapshot</code> read-only capability is not currently advertised by this agent session. Restart or update the desktop companion to restore port &amp; workspace snapshots.
+                </div>
+              )}
+
+              {status.kind === "disconnected" && (
+                <div className="rounded-lg border border-white/[0.06] bg-[#141417] px-3 py-2.5 text-xs text-white/55 leading-relaxed">
+                  This workstation is paired cleanly, but currently disconnected.{" "}
+                  {activeMachine.lastSeenAt
+                    ? `Last seen ${new Date(activeMachine.lastSeenAt).toLocaleString()}.`
+                    : "Start the Windows Companion on desktop to stream live telemetry."}
+                </div>
+              )}
+
               {activeMachine.online && activeMachine.telemetry && (
-                <div className="grid grid-cols-3 gap-2 pt-1">
-                  <div className="rounded-md bg-black/40 border border-white/[0.05] px-2 py-1.5">
-                    <div className="flex items-center gap-1 text-[9px] font-mono uppercase text-white/40">
-                      <Cpu className="h-2.5 w-2.5 text-sky-400" />
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-lg bg-[#141417] border border-white/[0.05] px-3 py-2">
+                    <div className="flex items-center gap-1 text-[10px] font-mono uppercase text-white/45">
+                      <Cpu className="h-3 w-3 text-sky-400" />
                       <span>CPU</span>
                     </div>
-                    <div className="mt-0.5 text-xs font-mono font-semibold text-white">
+                    <div className="mt-1 text-sm font-mono font-semibold text-white">
                       {typeof activeMachine.telemetry.cpu === "number"
                         ? `${Math.round(activeMachine.telemetry.cpu)}%`
                         : "—"}
                     </div>
                   </div>
-                  <div className="rounded-md bg-black/40 border border-white/[0.05] px-2 py-1.5">
-                    <div className="flex items-center gap-1 text-[9px] font-mono uppercase text-white/40">
-                      <MemoryStick className="h-2.5 w-2.5 text-violet-400" />
+                  <div className="rounded-lg bg-[#141417] border border-white/[0.05] px-3 py-2">
+                    <div className="flex items-center gap-1 text-[10px] font-mono uppercase text-white/45">
+                      <MemoryStick className="h-3 w-3 text-violet-400" />
                       <span>RAM</span>
                     </div>
-                    <div className="mt-0.5 text-xs font-mono font-semibold text-white">
+                    <div className="mt-1 text-sm font-mono font-semibold text-white">
                       {typeof activeMachine.telemetry.ram === "number"
                         ? `${Math.round(activeMachine.telemetry.ram)}%`
                         : "—"}
                     </div>
                   </div>
-                  <div className="rounded-md bg-black/40 border border-white/[0.05] px-2 py-1.5">
-                    <div className="text-[9px] font-mono uppercase text-white/40">Ports</div>
-                    <div className="mt-0.5 text-xs font-mono font-semibold text-emerald-400">
+                  <div className="rounded-lg bg-[#141417] border border-white/[0.05] px-3 py-2">
+                    <div className="text-[10px] font-mono uppercase text-white/45">Ports</div>
+                    <div className="mt-1 text-sm font-mono font-semibold text-emerald-400">
                       {typeof activeMachine.telemetry.activePortsCount === "number"
                         ? activeMachine.telemetry.activePortsCount
                         : "—"}
@@ -265,35 +383,35 @@ export function MobileReadOnlyMachineCard() {
               )}
 
               {canInspectSnapshot && (
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleLoadReadOnlySnapshot()}
-                    disabled={loadingSnapshot}
-                    className="w-full min-h-[38px] rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] font-mono font-medium text-white/80 hover:bg-white/[0.06] hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {loadingSnapshot ? "Reading ports & workspaces…" : "Refresh read-only ports & workspaces"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleLoadReadOnlySnapshot()}
+                  disabled={loadingSnapshot}
+                  className="w-full min-h-[42px] rounded-xl border border-white/10 bg-[#141417] px-3.5 py-2 text-xs font-medium text-white hover:border-white/20 hover:bg-white/[0.06] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {loadingSnapshot ? "Reading ports & workspaces…" : "Load live ports & workspace snapshot"}
+                </button>
               )}
 
               {snapshotError && (
-                <p className="text-[11px] text-rose-400">{snapshotError}</p>
+                <p role="alert" className="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  {snapshotError}
+                </p>
               )}
 
               {snapshotPorts && (
-                <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
+                <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                  <p className="text-[11px] font-mono uppercase tracking-wider text-white/50">
                     Listening Ports ({snapshotPorts.length})
                   </p>
                   {snapshotPorts.length === 0 ? (
-                    <p className="text-[11px] text-white/40">No active local ports reported.</p>
+                    <p className="text-xs text-white/45">No active local ports reported.</p>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {snapshotPorts.map((p) => (
                         <span
                           key={p.port}
-                          className="inline-flex items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-mono text-emerald-300"
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-mono text-emerald-300"
                         >
                           :{p.port} · {p.framework}
                         </span>
@@ -304,18 +422,18 @@ export function MobileReadOnlyMachineCard() {
               )}
 
               {snapshotWorkspaces && snapshotWorkspaces.length > 0 && (
-                <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-white/45">
+                <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                  <p className="text-[11px] font-mono uppercase tracking-wider text-white/50">
                     Registered Workspaces ({snapshotWorkspaces.length})
                   </p>
-                  <div className="space-y-1">
+                  <div className="divide-y divide-white/[0.05]">
                     {snapshotWorkspaces.map((w) => (
                       <div
                         key={w.name}
-                        className="flex items-center justify-between gap-2 text-[11px] text-white/75"
+                        className="flex items-center justify-between gap-2 py-2 text-xs text-white/80"
                       >
                         <span className="truncate font-medium">{w.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-white/45">
+                        <span className="shrink-0 font-mono text-[11px] text-white/50">
                           {w.branch || "—"}
                         </span>
                       </div>
@@ -328,9 +446,11 @@ export function MobileReadOnlyMachineCard() {
         </div>
       )}
 
-      <div className="flex items-center gap-1.5 text-[10px] text-white/40 pt-0.5">
-        <Monitor className="h-3 w-3 shrink-0 text-white/35" />
-        <span>Full process control, script runner, and terminal remain desktop-only.</span>
+      <div className="rounded-xl border border-white/[0.06] bg-[#0a0a0f] p-3.5 flex items-start gap-2.5 text-xs text-white/55 leading-relaxed">
+        <Monitor className="h-4 w-4 shrink-0 text-white/40 mt-0.5" />
+        <span>
+          Mobile Machine status is intentionally read-only for security. Stopping processes, launching workspace scripts, registering folders, and managing pairing keys remain desktop-only.
+        </span>
       </div>
     </section>
   );

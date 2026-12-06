@@ -8,6 +8,7 @@ import { useNoteStore } from "@/store/useNoteStore";
 import { useUrlStore } from "@/store/useUrlStore";
 import { useLayoutStore } from "@/store/useLayoutStore";
 import { useProjectOSStore } from "@/store/useProjectOSStore";
+import { useBootstrapStore } from "@/store/useBootstrapStore";
 import { signOut } from "next-auth/react";
 import {
   Terminal,
@@ -426,6 +427,7 @@ export function CockpitCommand() {
     if (lower === "sign out" || lower === "signout" || lower === "logout") {
       setConfirmation(`✓ Signing out...`);
       setInput("");
+      useBootstrapStore.getState().clearCache();
       setTimeout(() => signOut({ callbackUrl: "/" }), 1000);
       return true;
     }
@@ -873,7 +875,7 @@ export function CockpitCommand() {
                 {mode === "search" && input.trim().length >= 3 && searchResults.length === 0 && (
                   <div className="p-8 text-center">
                     <p className="text-sm text-muted-foreground">
-                      No matches for <span className="text-foreground font-mono">"{input}"</span>
+                      No matches for <span className="text-foreground font-mono">&ldquo;{input}&rdquo;</span>
                     </p>
                     <button
                       onClick={() => askCockpit(input)}

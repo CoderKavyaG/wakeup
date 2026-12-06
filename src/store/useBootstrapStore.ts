@@ -55,6 +55,8 @@ interface BootstrapState {
   githubSignal: { currentStreak: number; longestStreak: number; todayContributions: number } | null;
   lastBootstrapped: number | null;
   bootstrap: (force?: boolean) => Promise<void>;
+  refreshIfStale: (minAgeMs?: number) => Promise<void>;
+  clearCache: () => void;
   addIdea: (content: string, projectId?: string | null) => Promise<BootstrapIdea | undefined>;
   toggleIdeaStar: (ideaId: string) => Promise<void>;
   deleteIdea: (ideaId: string) => Promise<void>;
@@ -78,6 +80,39 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
   githubUsername: null,
   githubSignal: null,
   lastBootstrapped: null,
+
+  refreshIfStale: async (minAgeMs = 5_000) => {
+    const { loading, lastBootstrapped, bootstrap } = get();
+    if (loading) return;
+    if (!lastBootstrapped || Date.now() - lastBootstrapped >= minAgeMs) {
+      await bootstrap(true);
+    }
+  },
+
+  clearCache: () => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(BOOTSTRAP_CACHE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    useProjectStore.getState().setProjects([]);
+    useTaskStore.getState().setTasks([]);
+    useNoteStore.getState().setNotes([]);
+    useUrlStore.getState().setUrls([]);
+    set({
+      loaded: false,
+      loading: false,
+      error: null,
+      derived: null,
+      vercel: null,
+      ai: null,
+      ideas: [],
+      userId: null,
+      lastBootstrapped: null,
+    });
+  },
 
   bootstrap: async (force = false) => {
     // Guard: don't double-fetch if already loading or recently loaded (<30s ago)
@@ -169,7 +204,10 @@ export const useBootstrapStore = create<BootstrapState>((set, get) => ({
         useLayoutStore.getState().fetchLayout(),
       ]);
 
-      if (!bootstrapRes.ok) throw new Error("Bootstrap failed");
+      if (bootstrapRes.status === 401) {
+        throw new Error("Session expired. Please sign in again.");
+      }
+      if (!bootstrapRes.ok) throw new Error("Unable to load workspace data.");
       const data = await bootstrapRes.json();
 
       if (localToken) {

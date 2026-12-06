@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "wakeup-agent/**",
+    "wakeup-companion/dist/**",
+    "wakeup-companion/ui/main.bundle.js",
     "electron/**",
     "scripts/**",
   ]),

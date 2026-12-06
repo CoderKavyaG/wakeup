@@ -1005,7 +1005,7 @@ function IdeaCanvasView({ project }: { project: Project }) {
           <p className={`text-[11px] mt-1 max-w-sm leading-relaxed ${isLightMode ? 'text-slate-500' : 'text-white/30'}`}>
             Double-click anywhere to spawn a sticky note.<br />
             Paste an image (`Ctrl + V`) to import. Use the toolbar to record voice or upload assets.<br />
-            <span className="text-[10px] text-amber-400/80 block mt-2 font-semibold">⚠️ All notes and media uploaded here are saved in your browser's local storage, not in the app databases.</span>
+            <span className="text-[10px] text-amber-400/80 block mt-2 font-semibold">⚠️ All notes and media uploaded here are saved in your browser&apos;s local storage, not in the app databases.</span>
           </p>
         </div>
       )}
@@ -2732,7 +2732,7 @@ export function ProjectOS() {
         
         // Add to hidden list
         const hiddenStored = localStorage.getItem("wakeup_curated_hidden");
-        let hiddenList = hiddenStored ? JSON.parse(hiddenStored) : [];
+        const hiddenList = hiddenStored ? JSON.parse(hiddenStored) : [];
         if (!hiddenList.includes(projectId)) {
           hiddenList.push(projectId);
           localStorage.setItem("wakeup_curated_hidden", JSON.stringify(hiddenList));
@@ -2971,7 +2971,7 @@ export function ProjectOS() {
                   }
                   const correctKey = `wakeup_curated_${resolvedPhase}`;
                   const correctStored = localStorage.getItem(correctKey);
-                  let correctList = correctStored ? JSON.parse(correctStored) : [];
+                  const correctList = correctStored ? JSON.parse(correctStored) : [];
                   if (!correctList.includes(p.id)) {
                     correctList.push(p.id);
                     localStorage.setItem(correctKey, JSON.stringify(correctList));
@@ -3449,7 +3449,7 @@ export function ProjectOS() {
                                 updatedList = updatedList.filter(id => id !== p.id);
                                 // Add to hidden list
                                 const hiddenStored = localStorage.getItem("devos_curated_hidden");
-                                let hiddenList = hiddenStored ? JSON.parse(hiddenStored) : [];
+                                const hiddenList = hiddenStored ? JSON.parse(hiddenStored) : [];
                                 if (!hiddenList.includes(p.id)) {
                                   hiddenList.push(p.id);
                                   localStorage.setItem("devos_curated_hidden", JSON.stringify(hiddenList));
@@ -3546,7 +3546,7 @@ export function ProjectOS() {
               </div>
 
               <p className="text-xs text-white/60 leading-relaxed">
-                Are you sure you want to permanently delete <strong className="text-white font-semibold font-mono">"{deleteConfirmName}"</strong>? This will remove all its ideas, tasks, and connection metadata.
+                Are you sure you want to permanently delete <strong className="text-white font-semibold font-mono">&ldquo;{deleteConfirmName}&rdquo;</strong>? This will remove all its ideas, tasks, and connection metadata.
               </p>
 
               <div className="flex justify-end gap-2 pt-2">

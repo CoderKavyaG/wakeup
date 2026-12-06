@@ -7,8 +7,25 @@ import { useBootstrapStore } from "@/store/useBootstrapStore";
 
 export default function DashboardHome() {
   useEffect(() => {
-    // Single bootstrap call replaces individual fetchTasks/fetchNotes/fetchProjects/fetchUrls/fetchLayout
-    useBootstrapStore.getState().bootstrap();
+    const store = useBootstrapStore.getState();
+    store.bootstrap();
+
+    const handleSync = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      void useBootstrapStore.getState().refreshIfStale(5_000);
+    };
+
+    window.addEventListener("focus", handleSync);
+    window.addEventListener("online", handleSync);
+    document.addEventListener("visibilitychange", handleSync);
+
+    return () => {
+      window.removeEventListener("focus", handleSync);
+      window.removeEventListener("online", handleSync);
+      document.removeEventListener("visibilitychange", handleSync);
+    };
   }, []);
 
   return (
