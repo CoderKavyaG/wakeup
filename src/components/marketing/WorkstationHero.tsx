@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { GoogleSignInButton } from "./GoogleSignInButton";
+import { WaitlistSignupForm } from "./WaitlistSignupForm";
 
 type HeroSurfaceId = "projects" | "focus" | "machine";
 
@@ -337,24 +338,27 @@ export function WorkstationHero() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.18, ease: EASE_OUT }}
-              className="mt-7 flex flex-col items-center justify-center gap-3.5 sm:mt-8 sm:flex-row sm:gap-6"
+              className="mt-7 flex flex-col items-center justify-center gap-4 sm:mt-8"
             >
-              <GoogleSignInButton
-                label="Open Wakeup"
-                showGoogleIcon={false}
-                size="lg"
-                className="w-full justify-center sm:w-auto"
-              />
-              <a
-                href="#workspace"
-                className="group inline-flex min-h-[42px] items-center gap-2 rounded-sm border-b border-black/25 pb-0.5 text-[14.5px] font-medium text-[#111315] transition-colors hover:border-[#0E684E] hover:text-[#0E684E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E]"
-              >
-                <span>See how it works</span>
-                <ArrowDown
-                  className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-y-0.5"
-                  aria-hidden="true"
+              <WaitlistSignupForm source="hero" className="w-full max-w-lg mx-auto" />
+              <div className="flex flex-wrap items-center justify-center gap-5">
+                <a
+                  href="#workspace"
+                  className="group inline-flex min-h-[38px] items-center gap-2 rounded-sm border-b border-black/25 pb-0.5 text-[14px] font-medium text-[#111315] transition-colors hover:border-[#0E684E] hover:text-[#0E684E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E]"
+                >
+                  <span>See how it works</span>
+                  <ArrowDown
+                    className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-y-0.5"
+                    aria-hidden="true"
+                  />
+                </a>
+                <GoogleSignInButton
+                  label="Approved? Sign in"
+                  showGoogleIcon={false}
+                  size="sm"
+                  className="border border-black/15 bg-white text-[#111315] hover:bg-[#F7F8F7]"
                 />
-              </a>
+              </div>
             </motion.div>
           </div>
 

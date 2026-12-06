@@ -8,6 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { WakeupLogo } from "./WakeupLogo";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 import { MobileDesktopHandoff } from "./MobileDesktopHandoff";
+import { WaitlistSignupForm } from "./WaitlistSignupForm";
 
 export function ClosingCtaSection() {
   return (
@@ -23,11 +24,11 @@ export function ClosingCtaSection() {
           Wakeup brings your projects, focus, ideas, and local workspace together.
         </p>
         <div className="mt-9 flex justify-center">
-          <GoogleSignInButton label="Open Wakeup" showGoogleIcon={false} size="lg" />
+          <WaitlistSignupForm source="closing_cta" className="w-full max-w-lg mx-auto text-left" />
         </div>
-        <p className="mt-3.5 text-xs text-[#636660]">
-          Uses Google sign-in for your private workspace.
-        </p>
+        <div className="mt-4 flex justify-center">
+          <GoogleSignInButton label="Already approved? Sign in" showGoogleIcon={false} size="sm" />
+        </div>
         <div className="mx-auto mt-8 max-w-md text-left md:hidden">
           <MobileDesktopHandoff variant="muted" />
         </div>
