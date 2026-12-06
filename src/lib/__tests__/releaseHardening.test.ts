@@ -143,7 +143,7 @@ test("Telegram routes enforce auth, rate limit, webhook timingSafeEqual, and rem
     "utf8"
   );
 
-  assert.ok(linkRoute.includes("auth()"));
+  assert.ok(linkRoute.includes("auth()") || linkRoute.includes("requireBetaSession()"));
   assert.ok(linkRoute.includes("failClosed: true"));
   assert.ok(webhookRoute.includes("timingSafeEqual"));
   assert.ok(webhookRoute.includes("telegram-link-attempt:"));

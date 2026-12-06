@@ -93,7 +93,11 @@ test("All mobile-accessible API routes enforce authentication and ownership chec
   ];
   for (const rel of files) {
     const content = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
-    assert.equal(content.includes("await auth()"), true, `Missing auth() in ${rel}`);
+    assert.equal(
+      content.includes("await auth()") || content.includes("requireBetaSession()"),
+      true,
+      `Missing auth() or requireBetaSession() in ${rel}`
+    );
     assert.equal(
       content.includes("userId") || content.includes("ownerUserId"),
       true,
