@@ -182,16 +182,16 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
   const lc = overview?.launchConfig || { mode: "PRIVATE_BETA", emergencyPaused: false };
 
   return (
-    <div className="min-h-screen bg-[#070709] text-white">
+    <div className="min-h-screen overflow-x-hidden bg-[#070709] text-white">
       <header className="border-b border-white/[0.06] bg-[#0a0a0f]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
               <ShieldCheck className="h-4 w-4" />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="text-sm font-semibold tracking-tight">Wakeup Founder Control</div>
-              <div className="text-[11px] font-mono text-white/45">{adminEmail} · {lc.mode}</div>
+              <div className="truncate text-[11px] font-mono text-white/45">{adminEmail} · {lc.mode}</div>
             </div>
           </div>
           <div className="flex items-center gap-2">
