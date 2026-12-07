@@ -87,11 +87,25 @@ node --test wakeup-agent/agent.test.js
 
 ## 9. Deployment & Rollback Procedure (Pending Owner Approval)
 
-1. Deploy `cloudflare-gateway/` via `wrangler deploy` and set `GATEWAY_INTERNAL_SECRET` via `wrangler secret put`.
-2. Verify `GET https://<worker-url>/health` returns `200 { ok: true }`.
-3. Set `MACHINE_GATEWAY_URL` and `GATEWAY_INTERNAL_SECRET` in Vercel, push/deploy Next.js, and apply Prisma migrations to Neon (`20261206111101_private_beta_waitlist_admin`).
-4. Rebuild Companion installer with final `WAKEUP_DEFAULT_GATEWAY_URL`.
-5. **Rollback:** Deploy `machine-gateway/Dockerfile` to Render Starter (\$7/mo) and update `MACHINE_GATEWAY_URL` in Vercel + Companion gateway URL.
+1. **External Infrastructure & Secrets:** Deploy `cloudflare-gateway/` (`wrangler deploy`), set `GATEWAY_INTERNAL_SECRET`, create a Private Vercel Blob store (`--access private`), confirm Resend `wakeup.kavi.live` = `Verified` + fresh `RESEND_API_KEY` & `RESEND_WEBHOOK_SECRET`, and configure all Vercel production environment variables.
+2. **Gateway Pre-Flight:** Verify `GET https://<worker-url>/health` returns `200 { ok: true }` and `/internal/presence` returns `403` without `x-gateway-secret`.
+3. **Neon Backup Checkpoint:** Create a Neon branch/backup checkpoint in Neon Console before running any migration command.
+4. **Target Database Safety Check:** Verify your shell `DATABASE_URL` points to the intended production Neon host/database (never a local or wrong DB) without printing credentials (`node -e "const u=new URL(process.env.DATABASE_URL); console.log(u.hostname, u.pathname)"`).
+5. **Neon Migration Sequence (BEFORE Git Push):**
+   - Confirm `20261203000000_baseline` (24 tables, 253 columns) and `20261203000001_backfill_ai_mode` (`unbackfilledAiModeCount === 0`) postconditions are verified.
+   - Mark ONLY those two verified migrations applied:
+     - `npx prisma migrate resolve --applied 20261203000000_baseline`
+     - `npx prisma migrate resolve --applied 20261203000001_backfill_ai_mode`
+   - Do **NOT** resolve `20261204000001_security_and_multitenant_integrity`.
+   - Run `npx prisma migrate deploy` to execute `20261204000001_security_and_multitenant_integrity` AND `20261206111101_private_beta_waitlist_admin`.
+   - Run `npx prisma migrate status` and confirm `"Database schema is up to date!"` before pushing.
+6. **Push & Auto-Deploy:** Run `git push origin main` so Vercel deploys against the already-migrated Neon schema.
+7. **Founder Bootstrap & `PRIVATE_BETA`:** Sign in at `https://wakeup.kavi.live` via verified Google OAuth as `codecraftkavya@gmail.com` and save `LaunchConfig` (`PRIVATE_BETA`, `emergencyPaused=false`) in `/admin`.
+8. **Live Integration Verification:**
+   - Rebuild Companion installer with final `WAKEUP_DEFAULT_GATEWAY_URL=wss://<worker-url>`, pair via `/pair`, and test command routing, duplicate `4409`, reconnect backoff, and `4403` revocation against `https://wakeup.kavi.live`.
+   - Upload a test PNG and verify `/api/projects/[id]/media/[mediaId]` returns `200` for owner, `401` unauthenticated, and direct `*.private.blob.vercel-storage.com` CDN URL is rejected unauthenticated.
+   - Only send a controlled test email after explicit owner approval (never send bulk campaigns unapproved).
+9. **Rollback:** Deploy `machine-gateway/Dockerfile` to Render Starter (\$7/mo) and update `MACHINE_GATEWAY_URL` in Vercel + Companion `gatewayUrl` without altering DPAPI device identities.
 
 ## 10. Release Checklist
 
