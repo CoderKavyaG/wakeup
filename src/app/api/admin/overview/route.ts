@@ -265,11 +265,8 @@ export async function GET() {
         bouncedOrFailed: emailsBouncedOrFailed,
         deliveryRate,
       },
-      launchConfig: launchConfig || {
-        id: "global",
-        mode: "PRIVATE_BETA",
-        emergencyPaused: false,
-      },
+      launchConfig: launchConfig || null,
+      launchConfigInitialized: Boolean(launchConfig),
       recentAudit,
     },
     { headers: { "Cache-Control": "no-store, private" } }

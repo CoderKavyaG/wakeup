@@ -22,17 +22,19 @@ export interface LaunchConfigSnapshot {
   emergencyPaused: boolean;
 }
 
+export type AccessDenialReason =
+  | "access_suspended"
+  | "access_revoked"
+  | "beta_access_required"
+  | "launch_paused"
+  | "launch_config_missing";
+
 export type AccessDecision =
   | { allowed: true; isAdmin: boolean }
   | {
       allowed: false;
       status: 403;
-      reason:
-        | "access_suspended"
-        | "access_revoked"
-        | "beta_access_required"
-        | "launch_paused"
-        | "launch_config_missing";
+      reason: AccessDenialReason;
       message: string;
     };
 

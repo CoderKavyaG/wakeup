@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { signIn } from "next-auth/react";
 import { ArrowRight } from "lucide-react";
+import { sanitizeInternalNextPath } from "@/lib/routePolicy";
 
 interface GoogleSignInButtonProps {
   label?: string;
@@ -29,8 +30,9 @@ export function GoogleSignInButton({
       let target = "/dashboard";
       if (typeof window !== "undefined") {
         const nextParam = new URLSearchParams(window.location.search).get("next");
-        if (nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")) {
-          target = nextParam;
+        const safeTarget = sanitizeInternalNextPath(nextParam);
+        if (safeTarget) {
+          target = safeTarget;
         }
       }
       await signIn("google", { callbackUrl: target });

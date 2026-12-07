@@ -12,8 +12,11 @@ export default async function AdminLayout({
   if (!status.authenticated || !status.user) {
     redirect("/?next=%2Fadmin");
   }
-  if (!status.decision?.allowed || status.user.role !== "admin") {
+  if (!status.decision?.allowed) {
     redirect("/beta-access");
+  }
+  if (status.user.role !== "admin") {
+    redirect("/dashboard");
   }
   return <>{children}</>;
 }

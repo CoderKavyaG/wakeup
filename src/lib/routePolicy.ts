@@ -27,7 +27,22 @@ export function isProtectedPageRoute(pathname: string): boolean {
 export function sanitizeInternalNextPath(rawPath: string | null | undefined): string | null {
   if (!rawPath) return null;
   const trimmed = rawPath.trim();
+  if (!trimmed || /[\x00-\x1f\x7f]/.test(trimmed)) {
+    return null;
+  }
   if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return null;
+  }
+  try {
+    const decoded = decodeURIComponent(trimmed);
+    if (decoded.startsWith("//") || decoded.startsWith("/\\")) {
+      return null;
+    }
+    const parsed = new URL(trimmed, "https://wakeup.local");
+    if (parsed.origin !== "https://wakeup.local") {
+      return null;
+    }
+  } catch {
     return null;
   }
   return trimmed;
@@ -38,21 +53,28 @@ export type MiddlewareRouteDecision =
   | { action: "redirect"; destination: string };
 
 /**
- * Evaluates page access without swallowing unknown public routes into a 302 redirect,
- * allowing Next.js not-found.tsx to serve a real 404 while keeping /dashboard & /pair gated.
+ * Evaluates page access cleanly without redirect cycles:
+ * - Unauthenticated requests to protected prefixes redirect to `/?next=...`.
+ * - Unknown public routes pass through so Next.js not-found.tsx serves a real 404.
+ * - `/` never blindly redirects on JWT `isLoggedIn` alone because Edge middleware
+ *   cannot inspect database `accessStatus` (`PENDING` / `SUSPENDED` / `REVOKED` / `ACTIVE`),
+ *   preventing loops across `/`, `/dashboard`, and `/beta-access`.
+ * - Only callers with verified active database access (`accessAllowed === true`) may
+ *   opt into forwarding `/` -> `/dashboard`.
  */
 export function evaluatePageRouteAccess(input: {
   pathname: string;
   search?: string;
   isLoggedIn: boolean;
+  accessAllowed?: boolean;
 }): MiddlewareRouteDecision {
-  const { pathname, search = "", isLoggedIn } = input;
+  const { pathname, search = "", isLoggedIn, accessAllowed } = input;
 
   if (pathname.startsWith("/api")) {
     return { action: "next" };
   }
 
-  if (isLoggedIn && pathname === "/") {
+  if (isLoggedIn && accessAllowed === true && pathname === "/") {
     return { action: "redirect", destination: "/dashboard" };
   }
 

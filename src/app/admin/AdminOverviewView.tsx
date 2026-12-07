@@ -62,7 +62,8 @@ export interface OverviewPayload {
   launchConfig?: {
     mode?: string;
     emergencyPaused?: boolean;
-  };
+  } | null;
+  launchConfigInitialized?: boolean;
   recentAudit?: Array<{
     id: string;
     action: string;
@@ -79,7 +80,7 @@ export function AdminOverviewView({
   onNavigateTab,
 }: {
   overview: OverviewPayload | null;
-  onNavigateTab: (tab: "waitlist" | "access" | "email" | "audit") => void;
+  onNavigateTab: (tab: "waitlist" | "access" | "email" | "launch" | "audit") => void;
 }) {
   const [chartMode, setChartMode] = useState<ChartMode>("traffic");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -143,8 +144,33 @@ export function AdminOverviewView({
   const totalDeviceViews = Math.max(1, devices.desktop + devices.mobile + devices.tablet);
   const activePoint = hoveredIdx !== null ? series[hoveredIdx] : series[series.length - 1];
 
+  const showMissingLaunchConfig =
+    overview !== null && (!overview.launchConfig || overview.launchConfigInitialized === false);
+
   return (
     <div className="space-y-4">
+      {showMissingLaunchConfig && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+        >
+          <div>
+            <strong className="font-semibold text-amber-300">
+              Configuration Error: Global LaunchConfig record is missing.
+            </strong>{" "}
+            <span className="text-amber-200/80">
+              Non-admin workspace access is failing closed (<code className="font-mono">launch_config_missing</code>). Initialize it in Launch Control before sending invites.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab("launch")}
+            className="shrink-0 rounded-lg border border-amber-400/30 bg-amber-400/15 px-3 py-1.5 font-mono text-[11px] font-semibold text-amber-200 hover:bg-amber-400/25 cursor-pointer"
+          >
+            Open Launch Control
+          </button>
+        </div>
+      )}
       {/* Top 4 High-Signal Cockpit KPI Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-white/[0.06] bg-[#0d0d10] p-4 transition hover:border-white/15">

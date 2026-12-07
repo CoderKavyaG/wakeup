@@ -3,57 +3,38 @@
 import React, { useEffect, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { ArrowRight, CheckCircle2, Loader2, LogOut, X } from "lucide-react";
-
-type BetaGateState = "pending" | "paused" | "suspended" | "revoked";
+import { mapAccessReasonToUi, type BetaReasonUi } from "@/lib/betaReasonUi";
 
 export function BetaStatusToast() {
   const { data: session, status: sessionStatus } = useSession();
-  const [gate, setGate] = useState<BetaGateState | null>(null);
+  const [gateUi, setGateUi] = useState<BetaReasonUi | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [joining, setJoining] = useState(false);
-  const [joinResult, setJoinResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [joinResult, setJoinResult] = useState<{ ok: boolean; text: string } | null>(
+    null
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const betaParam = params.get("beta");
-    if (
-      betaParam === "pending" ||
-      betaParam === "paused" ||
-      betaParam === "suspended" ||
-      betaParam === "revoked"
-    ) {
-      setGate(betaParam);
-      // Clean URL without reloading so refresh doesn't get stuck
+    if (betaParam !== null) {
+      setGateUi(mapAccessReasonToUi(betaParam));
       params.delete("beta");
       const nextSearch = params.toString();
-      const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+      const cleanUrl = `${window.location.pathname}${
+        nextSearch ? `?${nextSearch}` : ""
+      }${window.location.hash}`;
       window.history.replaceState({}, "", cleanUrl);
     }
   }, []);
 
-  if (!gate || dismissed) return null;
+  if (!gateUi || dismissed) return null;
 
   const email = session?.user?.email || "";
-  const isBlocked = gate === "suspended" || gate === "revoked";
-  const isPaused = gate === "paused";
-
-  const title = isPaused
-    ? "Workspace access is temporarily paused"
-    : isBlocked
-    ? "Account access is currently restricted"
-    : "You're signed in, not in private beta yet";
-
-  const description = isPaused
-    ? "Wakeup is undergoing brief maintenance. Please check back shortly."
-    : isBlocked
-    ? "This account's private-beta access is currently paused or revoked."
-    : email
-    ? `${email} doesn't have an active private-beta invite yet. Join the waitlist in one click.`
-    : "Your account doesn't have an active private-beta invite yet. Join the waitlist below.";
 
   async function handleQuickJoin() {
-    if (!email || joining) return;
+    if (!email || joining || !gateUi?.canJoinWaitlist) return;
     setJoining(true);
     setJoinResult(null);
     try {
@@ -83,6 +64,13 @@ export function BetaStatusToast() {
     }
   }
 
+  const dotColor =
+    gateUi.tone === "blocked"
+      ? "bg-red-500"
+      : gateUi.tone === "paused"
+      ? "bg-amber-500"
+      : "bg-[#0E684E]";
+
   return (
     <div
       role="status"
@@ -91,13 +79,9 @@ export function BetaStatusToast() {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              isBlocked ? "bg-red-500" : isPaused ? "bg-amber-500" : "bg-[#0E684E]"
-            }`}
-          />
+          <span className={`h-2 w-2 rounded-full ${dotColor}`} />
           <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#0E684E]">
-            Private Beta
+            {gateUi.badge}
           </span>
         </div>
         <button
@@ -111,9 +95,11 @@ export function BetaStatusToast() {
       </div>
 
       <h3 className="mt-1.5 text-[14.5px] font-semibold tracking-tight text-[#111315]">
-        {title}
+        {gateUi.title}
       </h3>
-      <p className="mt-1 text-[13px] leading-relaxed text-[#4C4F4A]">{description}</p>
+      <p className="mt-1 text-[13px] leading-relaxed text-[#4C4F4A]">
+        {gateUi.description}
+      </p>
 
       {joinResult && (
         <div
@@ -129,7 +115,7 @@ export function BetaStatusToast() {
       )}
 
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        {!isBlocked && !isPaused && email && !joinResult?.ok && (
+        {gateUi.canJoinWaitlist && email && !joinResult?.ok && (
           <button
             type="button"
             onClick={() => void handleQuickJoin()}

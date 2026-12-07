@@ -164,6 +164,23 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
     }
   }
 
+  async function handleInitializeLaunchConfig() {
+    const res = await fetch("/api/admin/launch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setNotice(
+      res.ok
+        ? data.created
+          ? `Global LaunchConfig initialized (${data.launchConfig?.mode}, emergencyPaused=${data.launchConfig?.emergencyPaused}).`
+          : `Global LaunchConfig already exists (${data.launchConfig?.mode}, emergencyPaused=${data.launchConfig?.emergencyPaused}); preserved without overwrite.`
+        : data?.error || "LaunchConfig initialization failed."
+    );
+    await loadAll();
+  }
+
   async function handleLaunchUpdate(mode: string, emergencyPaused: boolean) {
     const res = await fetch("/api/admin/launch", {
       method: "PATCH",
@@ -179,7 +196,8 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
     await loadAll();
   }
 
-  const lc = overview?.launchConfig || { mode: "PRIVATE_BETA", emergencyPaused: false };
+  const lc = overview?.launchConfig || null;
+  const lcInitialized = Boolean(lc);
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#070709] text-white">
@@ -192,20 +210,32 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold tracking-tight">Wakeup Founder Control</span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
-                    lc.emergencyPaused
-                      ? "border-red-500/30 bg-red-500/15 text-red-400"
-                      : "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
-                  }`}
-                >
+                {overview && (
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      lc.emergencyPaused ? "bg-red-400" : "bg-emerald-400"
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
+                      !lcInitialized
+                        ? "border-amber-500/30 bg-amber-500/15 text-amber-400"
+                        : lc.emergencyPaused
+                        ? "border-red-500/30 bg-red-500/15 text-red-400"
+                        : "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
                     }`}
-                  />
-                  {lc.emergencyPaused ? "PAUSED" : lc.mode}
-                </span>
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        !lcInitialized
+                          ? "bg-amber-400"
+                          : lc.emergencyPaused
+                          ? "bg-red-400"
+                          : "bg-emerald-400"
+                      }`}
+                    />
+                    {!lcInitialized
+                      ? "CONFIG MISSING"
+                      : lc.emergencyPaused
+                      ? "PAUSED"
+                      : lc.mode}
+                  </span>
+                )}
               </div>
               <div className="truncate text-[11px] font-mono text-white/45">{adminEmail}</div>
             </div>
@@ -559,39 +589,61 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
 
         {tab === "launch" && (
           <div className="rounded-xl border border-white/[0.06] bg-[#0d0d10] p-5 space-y-4 max-w-xl">
-            <h2 className="text-sm font-semibold">Launch Mode & Emergency Pause</h2>
-            <p className="text-xs text-white/60">
-              Current mode: <strong className="text-white">{lc.mode}</strong> · Emergency pause:{" "}
-              <strong className="text-white">{String(lc.emergencyPaused)}</strong>
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {(["PRIVATE_BETA", "OPEN_REGISTRATION", "PAUSED"] as const).map((mode) => (
+            <h2 className="text-sm font-semibold">Launch Mode &amp; Emergency Pause</h2>
+            {!lcInitialized ? (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>Global LaunchConfig row (&quot;global&quot;) is missing in database</span>
+                </div>
+                <p className="text-xs leading-relaxed text-amber-200/80">
+                  All non-admin workspace access is currently failing closed with{" "}
+                  <code className="font-mono">launch_config_missing</code>. Initialize the canonical global record below (idempotent; preserves any concurrent write).
+                </p>
                 <button
-                  key={mode}
                   type="button"
-                  onClick={() => void handleLaunchUpdate(mode, lc.emergencyPaused)}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-medium cursor-pointer ${
-                    lc.mode === mode
-                      ? "bg-emerald-500 text-black"
-                      : "border border-white/10 bg-[#141417] text-white/80"
-                  }`}
+                  onClick={() => void handleInitializeLaunchConfig()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-white/90 cursor-pointer"
                 >
-                  {mode}
+                  <span>Initialize Private Beta (PRIVATE_BETA, unpaused)</span>
                 </button>
-              ))}
-            </div>
-            <div className="pt-2 border-t border-white/[0.06]">
-              <button
-                type="button"
-                onClick={() => void handleLaunchUpdate(lc.mode, !lc.emergencyPaused)}
-                className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/15 px-3.5 py-2 text-xs font-medium text-rose-200 cursor-pointer"
-              >
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>
-                  {lc.emergencyPaused ? "Disable Emergency Pause" : "Trigger Emergency Access Pause"}
-                </span>
-              </button>
-            </div>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-white/60">
+                  Current mode: <strong className="text-white">{lc.mode}</strong> · Emergency pause:{" "}
+                  <strong className="text-white">{String(lc.emergencyPaused)}</strong>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(["PRIVATE_BETA", "OPEN_REGISTRATION", "PAUSED"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => void handleLaunchUpdate(mode, lc.emergencyPaused)}
+                      className={`rounded-lg px-3.5 py-2 text-xs font-medium cursor-pointer ${
+                        lc.mode === mode
+                          ? "bg-emerald-500 text-black"
+                          : "border border-white/10 bg-[#141417] text-white/80"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+                <div className="pt-2 border-t border-white/[0.06]">
+                  <button
+                    type="button"
+                    onClick={() => void handleLaunchUpdate(lc.mode, !lc.emergencyPaused)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/15 px-3.5 py-2 text-xs font-medium text-rose-200 cursor-pointer"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <span>
+                      {lc.emergencyPaused ? "Disable Emergency Pause" : "Trigger Emergency Access Pause"}
+                    </span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
 

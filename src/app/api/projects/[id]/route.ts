@@ -1,23 +1,28 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireBetaSession } from "@/lib/betaAccess";
+import { isBlockedIpOrHostname, safePublicFetchText } from "@/lib/publicUrlGuard";
 
 export const dynamic = "force-dynamic";
 
-// ── OG metadata fetcher (lightweight) ──
+// ── OG metadata fetcher (SSRF-safe, bounded, no redirects) ──
 async function fetchOGImage(url: string): Promise<string | null> {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-    const res = await fetch(url, {
-      headers: { "User-Agent": "Wakeup/1.0" },
-      signal: controller.signal,
+    const res = await safePublicFetchText(url, {
+      timeoutMs: 6000,
+      maxBytes: 256 * 1024,
+      userAgent: "Wakeup/1.0",
     });
-    clearTimeout(timeout);
-    const html = await res.text();
-    const ogImage = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i)?.[1]
-                 || html.match(/<meta\s+content="([^"]+)"\s+property="og:image"/i)?.[1];
-    return ogImage || null;
+    if (!res) return null;
+    const html = res.body;
+    const rawOg =
+      html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i)?.[1] ||
+      html.match(/<meta\s+content="([^"]+)"\s+property="og:image"/i)?.[1];
+    if (!rawOg) return null;
+    const resolved = new URL(rawOg.trim(), url);
+    if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
+    if (isBlockedIpOrHostname(resolved.hostname)) return null;
+    return resolved.toString();
   } catch {
     return null;
   }

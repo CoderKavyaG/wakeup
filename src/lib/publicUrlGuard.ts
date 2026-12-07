@@ -15,6 +15,7 @@ function isPrivateOrReservedIPv4(ip: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
   if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true; // multicast (224-239) and reserved (240-255)
   return false;
 }
 
@@ -32,7 +33,15 @@ export function isBlockedIpOrHostname(host: string): boolean {
   }
   if (isPrivateOrReservedIPv4(h)) return true;
   if (h === "::" || h === "::1") return true;
-  if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")) return true;
+  if (
+    h.startsWith("fc") ||
+    h.startsWith("fd") ||
+    /^fe[89ab][0-9a-f]:/i.test(h) ||
+    h.startsWith("ff") ||
+    h.startsWith("2001:db8:")
+  ) {
+    return true;
+  }
 
   if (h.startsWith("::ffff:")) {
     const mapped = h.slice("::ffff:".length);

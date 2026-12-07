@@ -344,6 +344,10 @@ test("Canonical origin and route policy protect dashboard, permit 404, and sanit
   );
   assert.deepEqual(
     evaluatePageRouteAccess({ pathname: "/", isLoggedIn: true }),
+    { action: "next" }
+  );
+  assert.deepEqual(
+    evaluatePageRouteAccess({ pathname: "/", isLoggedIn: true, accessAllowed: true }),
     { action: "redirect", destination: "/dashboard" }
   );
 

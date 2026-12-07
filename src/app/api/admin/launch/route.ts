@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/betaAccess";
+import {
+  createPrismaLaunchConfigStore,
+  ensureGlobalLaunchConfig,
+} from "@/lib/launchConfig";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +15,45 @@ export async function GET() {
   if (!gate.ok) return gate.response;
 
   const config = await prisma.launchConfig.findUnique({ where: { id: "global" } });
-  return NextResponse.json({
-    launchConfig: config || { id: "global", mode: "PRIVATE_BETA", emergencyPaused: false },
+  return NextResponse.json(
+    {
+      launchConfig: config || null,
+      initialized: Boolean(config),
+    },
+    { headers: { "Cache-Control": "no-store, private" } }
+  );
+}
+
+/**
+ * Safely initializes the canonical global LaunchConfig row ONLY if missing.
+ * Never overwrites an existing admin configuration.
+ */
+export async function POST(request: Request) {
+  const gate = await requireAdminSession();
+  if (!gate.ok) return gate.response;
+
+  const body = await request.json().catch(() => null);
+  if (body?.confirm !== true) {
+    return NextResponse.json(
+      { error: "Explicit confirmation is required to initialize launch controls." },
+      { status: 400 }
+    );
+  }
+
+  const store = createPrismaLaunchConfigStore(prisma);
+  const result = await ensureGlobalLaunchConfig(store, {
+    userId: gate.userId,
+    email: gate.user.email,
   });
+
+  return NextResponse.json(
+    {
+      created: result.created,
+      initialized: true,
+      launchConfig: result.config,
+    },
+    { headers: { "Cache-Control": "no-store, private" } }
+  );
 }
 
 export async function PATCH(request: Request) {
@@ -69,5 +109,8 @@ export async function PATCH(request: Request) {
     return config;
   });
 
-  return NextResponse.json({ launchConfig: updated });
+  return NextResponse.json(
+    { launchConfig: updated, initialized: true },
+    { headers: { "Cache-Control": "no-store, private" } }
+  );
 }
