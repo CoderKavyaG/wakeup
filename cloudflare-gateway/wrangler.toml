@@ -1,0 +1,18 @@
+name = "wakeup-machine-gateway"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[vars]
+WAKEUP_API_URL = "https://wakeup.kavi.live"
+
+[[durable_objects.bindings]]
+name = "MACHINE_GATEWAY_DO"
+class_name = "MachineGatewayDO"
+
+[[durable_objects.bindings]]
+name = "RATE_LIMITER_DO"
+class_name = "RateLimiterDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MachineGatewayDO", "RateLimiterDO"]

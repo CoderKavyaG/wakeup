@@ -42,7 +42,7 @@ test('Host validation blocks DNS rebinding hosts', () => {
 
 test('Origin validation blocks untrusted browser origins', () => {
   assert.equal(isAllowedOrigin('http://localhost:3000'), true);
-  assert.equal(isAllowedOrigin('https://wakeup.sh'), true);
+  assert.equal(isAllowedOrigin('https://wakeup.kavi.live'), true);
   assert.equal(isAllowedOrigin(undefined), true);
   assert.equal(isAllowedOrigin('https://evil-site.example'), false);
 });
@@ -895,11 +895,11 @@ test('Transient DPAPI decryption failure preserves paired identity and status po
   }
 });
 
-test('Canonical wakeup.sh origins and Node 24 safe Windows launcher helpers work without shell injection', () => {
+test('Canonical wakeup.kavi.live origins and Node 24 safe Windows launcher helpers work without shell injection', () => {
   const os = require('os');
-  assert.equal(CANONICAL_APP_URL, 'https://wakeup.sh');
-  assert.equal(CANONICAL_GATEWAY_URL, 'wss://gateway.wakeup.sh');
-  assert.equal(isAllowedOrigin('https://wakeup.sh'), true);
+  assert.equal(CANONICAL_APP_URL, 'https://wakeup.kavi.live');
+  assert.equal(CANONICAL_GATEWAY_URL, 'wss://gateway.wakeup.kavi.live');
+  assert.equal(isAllowedOrigin('https://wakeup.kavi.live'), true);
   assert.equal(isAllowedOrigin('https://wakeup.app'), false);
 
   const npmInv = buildSafeNpmInvocation('dev');

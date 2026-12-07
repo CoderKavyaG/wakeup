@@ -78,13 +78,13 @@ pub fn build_tray(app: &AppHandle) -> Result<(), String> {
             match event.id.as_ref() {
                 "open_app" => {
                     if let Ok(status) = supervisor.get_status() {
-                        let url = status.app_url.unwrap_or_else(|| "https://wakeup.sh".to_string());
+                        let url = status.app_url.unwrap_or_else(|| "https://wakeup.kavi.live".to_string());
                         let _ = app.shell().open(format!("{url}/dashboard"), None);
                     }
                 }
                 "open_mc" => {
                     if let Ok(status) = supervisor.get_status() {
-                        let url = status.app_url.unwrap_or_else(|| "https://wakeup.sh".to_string());
+                        let url = status.app_url.unwrap_or_else(|| "https://wakeup.kavi.live".to_string());
                         let _ = app.shell().open(format!("{url}/dashboard"), None);
                     }
                 }

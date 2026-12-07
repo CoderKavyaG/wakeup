@@ -7,10 +7,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    return NextResponse.json({ error: "Unsupported Media Type" }, { status: 415 });
+  }
+
   const body = await request.json().catch(() => ({}));
   const { deviceId, agentVersion, platform, hostname } = body;
-  if (typeof deviceId !== "string" || !deviceId) {
-    return NextResponse.json({ error: "Missing deviceId" }, { status: 400 });
+  if (typeof deviceId !== "string" || !/^[a-zA-Z0-9_-]{8,64}$/.test(deviceId.trim())) {
+    return NextResponse.json({ error: "Invalid deviceId" }, { status: 400 });
   }
 
   await prisma.machine

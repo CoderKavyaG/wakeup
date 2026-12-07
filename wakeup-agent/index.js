@@ -44,8 +44,8 @@ const DEFAULT_PORT = 3131;
 const INSTANCE_ID = crypto.randomUUID();
 const STARTED_AT = Date.now();
 const IS_COMPANION_MODE = process.env.WAKEUP_COMPANION_MODE === '1';
-const CANONICAL_APP_URL = 'https://wakeup.sh';
-const CANONICAL_GATEWAY_URL = 'wss://gateway.wakeup.sh';
+const CANONICAL_APP_URL = 'https://wakeup.kavi.live';
+const CANONICAL_GATEWAY_URL = 'wss://gateway.wakeup.kavi.live';
 
 function getAppUrl() {
   const cfg = loadCompanionConfig();
@@ -75,8 +75,7 @@ function getAllowedOrigins() {
     [
       'http://localhost:3000',
       'http://127.0.0.1:3000',
-      'https://wakeup.sh',
-      'https://www.wakeup.sh',
+      'https://wakeup.kavi.live',
       ...(process.env.WAKEUP_ALLOWED_ORIGINS ? process.env.WAKEUP_ALLOWED_ORIGINS.split(',').map((s) => s.trim()) : []),
     ].filter(Boolean)
   );

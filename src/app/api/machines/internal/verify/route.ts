@@ -12,9 +12,9 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const deviceId = searchParams.get("deviceId");
-  if (!deviceId) {
-    return NextResponse.json({ error: "Missing deviceId" }, { status: 400 });
+  const deviceId = searchParams.get("deviceId")?.trim() || "";
+  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(deviceId)) {
+    return NextResponse.json({ error: "Invalid deviceId" }, { status: 400 });
   }
 
   const machine = await prisma.machine.findUnique({

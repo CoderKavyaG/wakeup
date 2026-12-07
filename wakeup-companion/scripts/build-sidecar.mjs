@@ -59,10 +59,10 @@ await build({
   ],
   define: {
     'process.env.WAKEUP_DEFAULT_APP_URL': JSON.stringify(
-      process.env.WAKEUP_DEFAULT_APP_URL || 'https://wakeup.sh'
+      process.env.WAKEUP_DEFAULT_APP_URL || 'https://wakeup.kavi.live'
     ),
     'process.env.WAKEUP_DEFAULT_GATEWAY_URL': JSON.stringify(
-      process.env.WAKEUP_DEFAULT_GATEWAY_URL || 'wss://gateway.wakeup.sh'
+      process.env.WAKEUP_DEFAULT_GATEWAY_URL || 'wss://gateway.wakeup.kavi.live'
     ),
   },
 });

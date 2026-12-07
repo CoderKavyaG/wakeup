@@ -64,7 +64,7 @@ fn unpair_computer(supervisor: State<'_, SidecarSupervisor>) -> Result<Value, St
 #[tauri::command]
 fn open_dashboard(app: AppHandle, supervisor: State<'_, SidecarSupervisor>) -> Result<(), String> {
     let status = supervisor.get_status()?;
-    let base = status.app_url.unwrap_or_else(|| "https://wakeup.sh".to_string());
+    let base = status.app_url.unwrap_or_else(|| "https://wakeup.kavi.live".to_string());
     app.shell()
         .open(format!("{}/dashboard", base.trim_end_matches('/')), None)
         .map_err(|e| e.to_string())
@@ -73,7 +73,7 @@ fn open_dashboard(app: AppHandle, supervisor: State<'_, SidecarSupervisor>) -> R
 #[tauri::command]
 fn open_machine_control(app: AppHandle, supervisor: State<'_, SidecarSupervisor>) -> Result<(), String> {
     let status = supervisor.get_status()?;
-    let base = status.app_url.unwrap_or_else(|| "https://wakeup.sh".to_string());
+    let base = status.app_url.unwrap_or_else(|| "https://wakeup.kavi.live".to_string());
     app.shell()
         .open(format!("{}/dashboard", base.trim_end_matches('/')), None)
         .map_err(|e| e.to_string())

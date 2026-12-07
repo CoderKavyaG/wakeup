@@ -166,7 +166,9 @@ class GatewayClient {
       return;
     }
 
-    const wsUrl = `${this.gatewayUrl.replace(/^http/, 'ws').replace(/\/$/, '')}/ws`;
+    const baseWsUrl = `${this.gatewayUrl.replace(/^http/, 'ws').replace(/\/$/, '')}/ws`;
+    const wsSep = baseWsUrl.includes('?') ? '&' : '?';
+    const wsUrl = `${baseWsUrl}${wsSep}deviceId=${encodeURIComponent(identity.machineId)}`;
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
     this.isAlive = true;

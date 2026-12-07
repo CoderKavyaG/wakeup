@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local `wrangler dev` (never commit .dev.vars)
+GATEWAY_INTERNAL_SECRET=replace-with-32-byte-random-hex
+WAKEUP_API_URL=http://127.0.0.1:3000
