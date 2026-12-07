@@ -7,7 +7,7 @@ import { ArrowRight } from "lucide-react";
 interface GoogleSignInButtonProps {
   label?: string;
   mobileLabel?: string;
-  variant?: "dark" | "light";
+  variant?: "dark" | "light" | "outline";
   size?: "sm" | "md" | "lg";
   showGoogleIcon?: boolean;
   className?: string;
@@ -49,6 +49,8 @@ export function GoogleSignInButton({
   const colorClasses =
     variant === "dark"
       ? "bg-[#171916] text-[#FCFBF8] border border-[#171916] hover:bg-[#272A25] focus-visible:ring-2 focus-visible:ring-[#126B56] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3ED]"
+      : variant === "outline"
+      ? "bg-white text-[#111315] border border-black/15 hover:bg-[#F7F8F7] hover:border-black/25 focus-visible:ring-2 focus-visible:ring-[#0E684E] focus-visible:ring-offset-2 focus-visible:ring-offset-white"
       : "bg-[#FCFBF8] text-[#171916] border border-[#FCFBF8] hover:bg-[#ECEAE2] focus-visible:ring-2 focus-visible:ring-[#62D9B2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#111310]";
 
   return (
@@ -56,7 +58,7 @@ export function GoogleSignInButton({
       type="button"
       onClick={handleSignIn}
       disabled={loading}
-      className={`group inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-wait shadow-[0_1px_2px_rgba(23,25,22,0.08)] hover:-translate-y-px ${sizeClasses} ${colorClasses} ${className}`}
+      className={`group inline-flex select-none items-center justify-center rounded-full font-medium whitespace-nowrap transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-wait shadow-[0_1px_2px_rgba(23,25,22,0.08)] hover:-translate-y-px ${sizeClasses} ${colorClasses} ${className}`}
     >
       {showGoogleIcon && (
         <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">

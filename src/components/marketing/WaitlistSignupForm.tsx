@@ -100,14 +100,15 @@ export function WaitlistSignupForm({
               aria-label="Email address for Wakeup waitlist"
               disabled={status === "loading"}
               required
-              className="w-full bg-transparent py-2 text-[14.5px] text-[#111315] placeholder:text-[#8E938B] focus:outline-none"
+              style={{ colorScheme: "light" }}
+              className="w-full bg-transparent py-2 text-[14.5px] text-[#111315] caret-[#111315] placeholder:text-[#8E938B] focus:outline-none [&:-webkit-autofill]:[-webkit-text-fill-color:#111315] [&:-webkit-autofill]:shadow-[inset_0_0_0px_1000px_#ffffff]"
             />
           </div>
 
           <button
             type="submit"
             disabled={status === "loading"}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111315] px-5 py-2.5 text-[14px] font-medium text-white transition hover:bg-[#1f2326] disabled:opacity-60 cursor-pointer"
+            className="inline-flex shrink-0 select-none items-center justify-center gap-2 rounded-xl bg-[#111315] px-5 py-2.5 text-[14px] font-medium text-white transition hover:bg-[#1f2326] disabled:opacity-60 cursor-pointer"
           >
             {status === "loading" ? (
               <>

@@ -63,7 +63,7 @@ export function MarketingHeader() {
 
   return (
     <header
-      className={`sticky top-0 z-40 w-full transition-all duration-200 ${
+      className={`sticky top-0 z-40 w-full select-none transition-all duration-200 ${
         scrolled
           ? "border-b border-black/[0.08] bg-white/95 backdrop-blur-md shadow-[0_6px_24px_-16px_rgba(17,19,21,0.14)]"
           : "border-b border-transparent bg-white/90 backdrop-blur-sm"

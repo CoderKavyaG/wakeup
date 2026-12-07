@@ -119,6 +119,7 @@ test("PAUSED and emergencyPaused block non-admins while keeping ACTIVE admin unb
 test("All protected API routes enforce requireBetaSession or explicit gateway/webhook secret", () => {
   const apiRoot = path.resolve(process.cwd(), "src/app/api");
   const publicOrSecretRoutes = new Set([
+    path.join("analytics", "collect", "route.ts"),
     path.join("auth", "[...nextauth]", "route.ts"),
     path.join("auth", "register", "route.ts"),
     path.join("capture", "telegram", "route.ts"),

@@ -202,7 +202,7 @@ export function WorkstationHero() {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, ease: EASE_OUT }}
-              className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#0E684E]"
+              className="select-none font-mono text-[11px] uppercase tracking-[0.18em] text-[#0E684E]"
             >
               Your Personal Operating System
             </motion.p>
@@ -344,7 +344,7 @@ export function WorkstationHero() {
               <div className="flex flex-wrap items-center justify-center gap-5">
                 <a
                   href="#workspace"
-                  className="group inline-flex min-h-[38px] items-center gap-2 rounded-sm border-b border-black/25 pb-0.5 text-[14px] font-medium text-[#111315] transition-colors hover:border-[#0E684E] hover:text-[#0E684E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E]"
+                  className="group inline-flex min-h-[38px] select-none items-center gap-2 rounded-sm border-b border-black/25 pb-0.5 text-[14px] font-medium text-[#111315] transition-colors hover:border-[#0E684E] hover:text-[#0E684E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E]"
                 >
                   <span>See how it works</span>
                   <ArrowDown
@@ -354,9 +354,9 @@ export function WorkstationHero() {
                 </a>
                 <GoogleSignInButton
                   label="Approved? Sign in"
+                  variant="outline"
                   showGoogleIcon={false}
                   size="sm"
-                  className="border border-black/15 bg-white text-[#111315] hover:bg-[#F7F8F7]"
                 />
               </div>
             </motion.div>
@@ -367,7 +367,7 @@ export function WorkstationHero() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, delay: 0.22, ease: EASE_OUT }}
-            className="relative mx-auto mt-8 max-w-[1040px] sm:mt-10"
+            className="relative mx-auto mt-8 max-w-[1040px] sm:mt-10 select-none"
           >
             {/* Desktop Curved Connecting Hairlines around the Human Subject */}
             <svg

@@ -7,6 +7,7 @@ import {
   ClosingCtaSection,
   MarketingFooter,
 } from "@/components/marketing/ClosingAndFooter";
+import { BetaStatusToast } from "@/components/marketing/BetaStatusToast";
 import { resolveCanonicalOrigin } from "@/lib/appOrigin";
 
 export default function MarketingPage() {
@@ -39,7 +40,7 @@ export default function MarketingPage() {
 
   return (
     <div
-      style={{ fontFamily: "var(--font-body)" }}
+      style={{ fontFamily: "var(--font-body)", colorScheme: "light" }}
       className="min-h-screen w-full overflow-x-clip bg-white text-[#111315] selection:bg-[#10B57E]/20"
     >
       <script
@@ -55,6 +56,7 @@ export default function MarketingPage() {
         <ClosingCtaSection />
       </main>
       <MarketingFooter />
+      <BetaStatusToast />
     </div>
   );
 }

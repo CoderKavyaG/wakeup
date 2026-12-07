@@ -14,6 +14,7 @@ import {
   Download,
   AlertTriangle,
 } from "lucide-react";
+import { AdminOverviewView } from "./AdminOverviewView";
 
 type AdminTab = "overview" | "waitlist" | "access" | "email" | "launch" | "audit";
 
@@ -178,7 +179,6 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
     await loadAll();
   }
 
-  const m = overview?.metrics || {};
   const lc = overview?.launchConfig || { mode: "PRIVATE_BETA", emergencyPaused: false };
 
   return (
@@ -186,26 +186,42 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
       <header className="border-b border-white/[0.06] bg-[#0a0a0f]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#0d0d10] text-emerald-400">
               <ShieldCheck className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <div className="text-sm font-semibold tracking-tight">Wakeup Founder Control</div>
-              <div className="truncate text-[11px] font-mono text-white/45">{adminEmail} · {lc.mode}</div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold tracking-tight">Wakeup Founder Control</span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider ${
+                    lc.emergencyPaused
+                      ? "border-red-500/30 bg-red-500/15 text-red-400"
+                      : "border-emerald-500/30 bg-emerald-500/15 text-emerald-400"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      lc.emergencyPaused ? "bg-red-400" : "bg-emerald-400"
+                    }`}
+                  />
+                  {lc.emergencyPaused ? "PAUSED" : lc.mode}
+                </span>
+              </div>
+              <div className="truncate text-[11px] font-mono text-white/45">{adminEmail}</div>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0d0d10] px-3 py-1.5 text-xs text-white/80 hover:text-white cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0d0d10] px-3 py-1.5 text-xs text-white/80 hover:border-white/20 hover:text-white cursor-pointer transition"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </button>
             <Link
               href="/dashboard"
-              className="rounded-lg border border-white/10 bg-[#0d0d10] px-3 py-1.5 text-xs text-white/80 hover:text-white"
+              className="rounded-lg border border-white/10 bg-[#0d0d10] px-3 py-1.5 text-xs text-white/80 hover:border-white/20 hover:text-white transition"
             >
               Workspace
             </Link>
@@ -213,8 +229,8 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-6">
-        <nav className="flex flex-wrap gap-1.5 border-b border-white/[0.06] pb-3">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-5">
+        <nav className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.06] bg-black/40 p-1 shadow-inner">
           {(
             [
               ["overview", "Overview", ShieldCheck],
@@ -229,10 +245,10 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer transition-all duration-200 ${
                 tab === id
-                  ? "bg-emerald-500 text-black"
-                  : "bg-[#0d0d10] text-white/65 hover:text-white border border-white/[0.06]"
+                  ? "bg-white text-black shadow-sm"
+                  : "text-white/55 hover:text-white hover:bg-white/[0.04]"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -248,28 +264,10 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
         )}
 
         {tab === "overview" && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ["Waitlist Total", m.waitlistTotal ?? 0],
-              ["Pending Verification", m.waitlistPending ?? 0],
-              ["Confirmed Subscribers", m.waitlistConfirmed ?? 0],
-              ["Invited / Activated", `${m.waitlistInvited ?? 0} / ${m.waitlistActivated ?? 0}`],
-              ["Active Beta Users", m.usersActive ?? 0],
-              ["Suspended / Revoked", m.usersSuspendedOrRevoked ?? 0],
-              ["Pending / Expired Invites", `${m.invitesPending ?? 0} / ${m.invitesExpired ?? 0}`],
-              ["Emails Sent / Delivered", `${m.emailsSent ?? 0} / ${m.emailsDelivered ?? 0}`],
-            ].map(([label, val]) => (
-              <div
-                key={String(label)}
-                className="rounded-xl border border-white/[0.06] bg-[#0d0d10] p-4"
-              >
-                <div className="text-[11px] font-mono uppercase tracking-wider text-white/45">
-                  {label}
-                </div>
-                <div className="mt-2 text-2xl font-semibold tabular-nums">{val}</div>
-              </div>
-            ))}
-          </div>
+          <AdminOverviewView
+            overview={overview}
+            onNavigateTab={(nextTab) => setTab(nextTab)}
+          />
         )}
 
         {tab === "waitlist" && (

@@ -601,5 +601,19 @@ model AdminAuditLog {
   @@index([createdAt])
 }
 
+model SitePageView {
+  id           String   @id @default(cuid())
+  path         String
+  referrerHost String?
+  deviceType   String   @default("desktop")
+  visitorHash  String
+  country      String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([path])
+  @@index([visitorHash])
+}
+
 
 
