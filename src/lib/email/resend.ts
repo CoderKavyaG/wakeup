@@ -28,7 +28,7 @@ export function getPublicAppOrigin(): string {
 }
 
 function getFromEmail(): string {
-  return process.env.RESEND_FROM_EMAIL?.trim() || "Wakeup <hello@wakeup-pi.vercel.app>";
+  return process.env.RESEND_FROM_EMAIL?.trim() || "Wakeup <hello@wakeup.kavi.live>";
 }
 
 async function sendViaResendApi(input: {
