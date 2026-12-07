@@ -10,6 +10,7 @@ import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SessionProvider } from "next-auth/react";
 import { resolveCanonicalOrigin } from "@/lib/appOrigin";
+import { AnalyticsWithPrivacy } from "@/components/AnalyticsWithPrivacy";
 
 const geistSans = Geist({
   variable: "--font-next-sans",
@@ -109,6 +110,7 @@ export default function RootLayout({
         <SessionProvider>
           <TooltipProvider>{children}</TooltipProvider>
         </SessionProvider>
+        <AnalyticsWithPrivacy />
       </body>
     </html>
   );

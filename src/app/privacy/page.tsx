@@ -58,6 +58,16 @@ const PROCESSOR_ROWS = [
     why: "Serve the web application, prevent abuse, and diagnose crashes",
     processor: "Vercel, Upstash Redis, Sentry",
   },
+  {
+    category: "Public pageview analytics",
+    why: "Measure aggregate traffic on public marketing pages only (private workspace, admin, and invite/verification token routes are excluded)",
+    processor: "Vercel Web Analytics",
+  },
+  {
+    category: "Waitlist & beta email delivery",
+    why: "Send waitlist confirmations, private-beta invitations, and founder updates",
+    processor: "Resend",
+  },
 ];
 
 export default function PrivacyPage() {
@@ -146,6 +156,11 @@ export default function PrivacyPage() {
                   </li>
                   <li>
                     Request logs, rate-limiting counters, and error diagnostics needed to keep the service reliable and protected against abuse.
+                  </li>
+                  <li>
+                    Cookie-free aggregate pageview metrics via Vercel Web Analytics on public marketing pages only; authenticated workspace, admin, and token-bearing routes such as{" "}
+                    <code className="font-mono text-xs text-[#111315]">/invite/*</code> and{" "}
+                    <code className="font-mono text-xs text-[#111315]">/waitlist/verify</code> are excluded before any event is sent.
                   </li>
                 </ul>
               </section>
