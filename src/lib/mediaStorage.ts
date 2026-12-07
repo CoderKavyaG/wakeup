@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -117,7 +117,40 @@ export interface MediaStorageAdapter {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<{ url: string }>;
+  readObject(input: {
+    url: string;
+    userId: string;
+    projectId: string;
+  }): Promise<{ bytes: Uint8Array; contentType: string } | null>;
   deleteObject(input: { url: string; userId: string; projectId: string }): Promise<void>;
+}
+
+export function isInternalMediaUrl(url: string): boolean {
+  return (
+    url.startsWith("private://") ||
+    url.startsWith("/uploads/") ||
+    url.includes(".blob.vercel-storage.com/")
+  );
+}
+
+export function toClientMediaUrl(item: {
+  id: string;
+  projectId: string;
+  url: string;
+}): string {
+  if (isInternalMediaUrl(item.url)) {
+    return `/api/projects/${encodeURIComponent(item.projectId)}/media/${encodeURIComponent(item.id)}`;
+  }
+  return item.url;
+}
+
+export function sanitizeMediaItemForClient<
+  T extends { id: string; projectId: string; url: string }
+>(item: T): T {
+  return {
+    ...item,
+    url: toClientMediaUrl(item),
+  };
 }
 
 export class StorageNotConfiguredError extends Error {
@@ -138,6 +171,7 @@ export function createVercelBlobStorageAdapter(token: string): MediaStorageAdapt
           "content-type": contentType,
           "x-content-type": contentType,
           "x-add-random-suffix": "0",
+          "x-access": "private",
         },
         body: Buffer.from(bytes),
       });
@@ -149,6 +183,32 @@ export function createVercelBlobStorageAdapter(token: string): MediaStorageAdapt
         throw new Error("Object storage did not return a URL");
       }
       return { url: data.url };
+    },
+    async readObject({ url, userId, projectId }) {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return null;
+      }
+      if (parsed.protocol !== "https:" || !parsed.hostname.endsWith(".blob.vercel-storage.com")) {
+        return null;
+      }
+      const safeUser = sanitizeKeySegment(userId);
+      const safeProject = sanitizeKeySegment(projectId);
+      const expectedPrefix = `/uploads/${safeUser}/${safeProject}/`;
+      if (!parsed.pathname.startsWith(expectedPrefix) || parsed.pathname.includes("..")) {
+        return null;
+      }
+      const res = await fetch(parsed.toString(), {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      const verified = detectImageSignature(bytes);
+      if (!verified) return null;
+      return { bytes, contentType: verified.mimeType };
     },
     async deleteObject({ url }) {
       if (!url.startsWith("https://")) return;
@@ -164,25 +224,56 @@ export function createVercelBlobStorageAdapter(token: string): MediaStorageAdapt
   };
 }
 
-export function createLocalDevStorageAdapter(basePublicDir = path.join(process.cwd(), "public")): MediaStorageAdapter {
+export function createLocalDevStorageAdapter(
+  basePrivateDir = path.join(process.cwd(), ".wakeup-uploads")
+): MediaStorageAdapter {
   return {
     isPersistent: false,
     async putObject({ objectKey, bytes }) {
-      const resolvedRoot = path.resolve(basePublicDir, "uploads");
-      const target = path.resolve(basePublicDir, objectKey);
+      const resolvedRoot = path.resolve(basePrivateDir, "uploads");
+      const target = path.resolve(basePrivateDir, objectKey);
       if (!target.startsWith(`${resolvedRoot}${path.sep}`)) {
         throw new Error("Path traversal blocked");
       }
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, Buffer.from(bytes));
-      return { url: `/${objectKey.replace(/\\/g, "/")}` };
+      return { url: `private://${objectKey.replace(/\\/g, "/")}` };
     },
-    async deleteObject({ url, userId, projectId }) {
-      if (!url.startsWith("/uploads/")) return;
+    async readObject({ url, userId, projectId }) {
+      const rel = url.startsWith("private://")
+        ? url.slice("private://".length)
+        : url.startsWith("/uploads/")
+          ? url.replace(/^\/+/, "")
+          : null;
+      if (!rel) return null;
       const safeUser = sanitizeKeySegment(userId);
       const safeProject = sanitizeKeySegment(projectId);
-      const uploadsRoot = path.resolve(basePublicDir, "uploads", safeUser, safeProject);
-      const resolvedPath = path.resolve(basePublicDir, url.replace(/^\/+/, ""));
+      const uploadsRoot = path.resolve(basePrivateDir, "uploads", safeUser, safeProject);
+      const resolvedPath = path.resolve(basePrivateDir, rel);
+      if (!resolvedPath.startsWith(`${uploadsRoot}${path.sep}`)) {
+        return null;
+      }
+      try {
+        const buf = await readFile(/*turbopackIgnore: true*/ resolvedPath);
+        const bytes = new Uint8Array(buf);
+        const verified = detectImageSignature(bytes);
+        if (!verified) return null;
+        return { bytes, contentType: verified.mimeType };
+      } catch {
+        return null;
+      }
+    },
+    async deleteObject({ url, userId, projectId }) {
+      const rel = url.startsWith("private://")
+        ? url.slice("private://".length)
+        : url.startsWith("/uploads/")
+          ? url.replace(/^\/+/, "")
+          : null;
+      if (!rel) return;
+      const safeUser = sanitizeKeySegment(userId);
+      const safeProject = sanitizeKeySegment(projectId);
+      const uploadsRoot = path.resolve(basePrivateDir, "uploads", safeUser, safeProject);
+      const resolvedPath = path.resolve(basePrivateDir, rel);
       if (resolvedPath.startsWith(`${uploadsRoot}${path.sep}`)) {
         await unlink(resolvedPath).catch(() => {});
       }

@@ -5,6 +5,7 @@ import { resolvePublicHttpUrl, safePublicFetchText } from "@/lib/publicUrlGuard"
 import {
   MAX_MEDIA_UPLOAD_BYTES,
   resolveMediaStorageAdapter,
+  sanitizeMediaItemForClient,
   StorageNotConfiguredError,
   validateAndBuildMediaObject,
 } from "@/lib/mediaStorage";
@@ -93,7 +94,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(media);
+    return NextResponse.json(media.map(sanitizeMediaItemForClient), {
+      headers: { "Cache-Control": "no-store, private" },
+    });
   } catch (error) {
     return NextResponse.json({ error: "Failed to fetch media" }, { status: 500 });
   }
@@ -183,10 +186,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             userId,
           },
         });
-        created.push(media);
+        created.push(sanitizeMediaItemForClient(media));
       }
 
-      return NextResponse.json(created.length === 1 ? created[0] : created);
+      return NextResponse.json(created.length === 1 ? created[0] : created, {
+        headers: { "Cache-Control": "no-store, private" },
+      });
     }
 
     // ── JSON body (link preview / external URL) ──
@@ -215,7 +220,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           userId,
         },
       });
-      return NextResponse.json(media);
+      return NextResponse.json(sanitizeMediaItemForClient(media), {
+      headers: { "Cache-Control": "no-store, private" },
+    });
     }
 
     // Standard external URL
@@ -230,7 +237,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       },
     });
 
-    return NextResponse.json(media);
+    return NextResponse.json(sanitizeMediaItemForClient(media), {
+      headers: { "Cache-Control": "no-store, private" },
+    });
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Failed to create media item";
     return NextResponse.json({ error: msg }, { status: 500 });

@@ -42,6 +42,12 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# private local media uploads (never serve from public/)
+/.wakeup-uploads/
+
+# local QA presentation captures
+/marketing-qa/
+
 Agents.md
 agents.md
 Claude.md 
