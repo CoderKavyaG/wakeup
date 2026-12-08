@@ -100,6 +100,11 @@ export function BetaStatusToast() {
       <p className="mt-1 text-[13px] leading-relaxed text-[#4C4F4A]">
         {gateUi.description}
       </p>
+      {email && (
+        <div className="mt-2 inline-flex max-w-full items-center rounded-md border border-black/[0.08] bg-[#F7F8F7] px-2.5 py-1 font-mono text-[11px] text-[#4C4F4A] truncate">
+          Signed in as {email}
+        </div>
+      )}
 
       {joinResult && (
         <div

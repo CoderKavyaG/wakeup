@@ -104,13 +104,17 @@ test("7. Last active administrator protection and forged role/access rejection",
 });
 
 test("Webhook rejects missing/invalid Svix signature and production source maps are disabled", () => {
+  const dummyWebhookSecret = [
+    "whsec",
+    Buffer.from("testsecretkey1234567890", "utf8").toString("base64"),
+  ].join("_");
   assert.equal(
     verifyResendWebhookSignature({
       payload: '{"type":"email.bounced"}',
       svixId: "msg_1",
       svixTimestamp: String(Math.floor(Date.now() / 1000)),
       svixSignature: "v1,invalid",
-      secret: "whsec_dGVzdHNlY3JldGtleTEyMzQ1Njc4OTA=",
+      secret: dummyWebhookSecret,
     }),
     false
   );

@@ -166,24 +166,17 @@ async function main() {
     await userPage.locator("#test-email").fill(TEST_EMAIL);
     await userPage.locator('input[type="password"]').fill(TEST_PASSWORD);
     await userPage.locator('button[type="submit"]').click();
-    await userPage.waitForURL("**/beta-access**", { timeout: 20000 });
-    await userPage.getByText("Wakeup is in private beta").waitFor({ state: "visible", timeout: 8000 });
+    await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 20000 });
+    await userPage.getByText("Wakeup is in private beta").waitFor({ state: "visible", timeout: 10000 });
 
-    // Refresh & 2nd tab on /beta-access
-    await userPage.reload({ waitUntil: "networkidle" });
-    assert.ok(userPage.url().includes("/beta-access"));
+    // Refresh & 2nd tab on `/` stay cleanly on `/` without any redirect loop
+    await userPage.reload({ waitUntil: "domcontentloaded" });
+    assert.equal(new URL(userPage.url()).pathname, "/");
     const tab2 = await userCtx.newPage();
-    await tab2.goto(`${BASE_URL}/beta-access`, { waitUntil: "networkidle" });
+    await tab2.goto(`${BASE_URL}/beta-access`, { waitUntil: "domcontentloaded" });
+    await tab2.waitForURL((u) => new URL(u).pathname === "/", { timeout: 15000 });
     await tab2.getByText("Wakeup is in private beta").waitFor({ state: "visible", timeout: 8000 });
     await tab2.close();
-
-    // Navigate to homepage `/` -> ZERO infinite redirect loop, then back/forward
-    await userPage.getByRole("link", { name: /Back to home/i }).click();
-    await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 20000 });
-    assert.equal(new URL(userPage.url()).pathname, "/");
-    await userPage.goBack({ waitUntil: "networkidle" });
-    await userPage.waitForURL("**/beta-access**", { timeout: 20000 });
-    assert.ok(userPage.url().includes("/beta-access"));
 
     const deniedStatuses = await userPage.evaluate(async () => {
       const [boot, proj, mach, admin] = await Promise.all([
@@ -200,46 +193,41 @@ async function main() {
     assert.equal(deniedStatuses.admin, 403, "PENDING user must get 403 on /api/admin/overview");
 
     await userPage.goto(`${BASE_URL}/admin`, { waitUntil: "domcontentloaded" });
-    await userPage.waitForURL("**/beta-access**", { timeout: 15000 });
-    assert.ok(userPage.url().includes("/beta-access"), "PENDING user must be redirected away from /admin");
-    console.log("[pass] PENDING user: /beta-access refresh, 2nd tab, homepage zero-loop, back/forward, and 403 APIs");
+    await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 15000 });
+    await userPage.getByText("Wakeup is in private beta").waitFor({ state: "visible", timeout: 8000 });
+    console.log("[pass] PENDING user: redirected to / toast, refresh, 2nd tab, /admin denied, and 403 APIs");
 
-    // 5. SUSPENDED user -> access_suspended explanation + 403 APIs + zero-loop on `/`
+    // 5. SUSPENDED user -> access_suspended toast on `/` + 403 APIs
     await db.query('UPDATE "User" SET "accessStatus" = \'SUSPENDED\', role = \'user\' WHERE email = $1', [
       TEST_EMAIL,
     ]);
     await userPage.goto(`${BASE_URL}/dashboard`, { waitUntil: "domcontentloaded" });
-    await userPage.waitForURL("**/beta-access**", { timeout: 15000 });
+    await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 15000 });
     await userPage.getByText("Account access suspended").waitFor({ state: "visible", timeout: 15000 });
     const suspBoot = await userPage.evaluate(() => fetch("/api/bootstrap").then((r) => r.status));
     assert.equal(suspBoot, 403);
 
-    // 6. REVOKED user -> access_revoked explanation + 403 APIs + re-login remains revoked
+    // 6. REVOKED user -> access_revoked toast on `/` + 403 APIs + re-login remains revoked
     await db.query('UPDATE "User" SET "accessStatus" = \'REVOKED\', role = \'user\' WHERE email = $1', [
       TEST_EMAIL,
     ]);
-    userPage.on("response", (r) => {
-      if (r.url().includes("/dashboard") || r.url().includes("/beta-access")) {
-        console.log("[e2e resp]", r.status(), r.url());
-      }
-    });
-    await userPage.goto(`${BASE_URL}/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await userPage.waitForURL("**/beta-access**", { timeout: 15000 });
+    await userPage.goto(`${BASE_URL}/dashboard`, { waitUntil: "domcontentloaded" });
+    await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 15000 });
     await userPage.getByText("Beta access revoked").waitFor({ state: "visible", timeout: 15000 });
     const revBoot = await userPage.evaluate(() => fetch("/api/bootstrap").then((r) => r.status));
     assert.equal(revBoot, 403);
 
-    // Sign out & re-authenticate -> must remain REVOKED
-    await userPage.getByRole("button", { name: /Sign out/i }).click();
+    // Switch account (sign out) & re-authenticate -> must remain REVOKED
+    await userPage.getByRole("button", { name: /Switch account/i }).click();
     await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 15000 });
-    await userPage.goto(`${BASE_URL}/dev-test-login`, { waitUntil: "domcontentloaded" });
+    await userPage.goto(`${BASE_URL}/dev-test-login`, { waitUntil: "networkidle" });
     await userPage.locator("#test-email").waitFor({ state: "visible", timeout: 15000 });
     await userPage.locator("#test-email").fill(TEST_EMAIL);
     await userPage.locator('input[type="password"]').fill(TEST_PASSWORD);
     await userPage.locator('button[type="submit"]').click();
-    await userPage.waitForURL("**/beta-access**", { timeout: 20000 });
+    await userPage.waitForURL((u) => new URL(u).pathname === "/", { timeout: 20000 });
     await userPage.getByText("Beta access revoked").waitFor({ state: "visible", timeout: 15000 });
-    console.log("[pass] SUSPENDED & REVOKED enforcement + re-login denial verified");
+    console.log("[pass] SUSPENDED & REVOKED toast enforcement + re-login denial verified");
 
     // 7. ACTIVE non-admin user -> workspace accessible, /beta-access redirects to /dashboard, /admin denied (redirect + 403)
     await db.query('UPDATE "User" SET "accessStatus" = \'ACTIVE\', role = \'user\' WHERE email = $1', [

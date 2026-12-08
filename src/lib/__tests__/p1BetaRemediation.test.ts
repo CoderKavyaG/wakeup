@@ -62,14 +62,14 @@ function simulateNavigation(input: {
 
     if (pathname === "/dashboard" || pathname === "/pair") {
       if (!decision.allowed) {
-        pathname = "/beta-access";
-        search = "";
+        pathname = "/";
+        search = `?beta=${encodeURIComponent(decision.reason)}`;
         continue;
       }
     } else if (pathname === "/admin") {
       if (!decision.allowed) {
-        pathname = "/beta-access";
-        search = "";
+        pathname = "/";
+        search = `?beta=${encodeURIComponent(decision.reason)}`;
         continue;
       }
       if (input.userRole !== "admin") {
@@ -83,6 +83,9 @@ function simulateNavigation(input: {
         search = "";
         continue;
       }
+      pathname = "/";
+      search = `?beta=${encodeURIComponent(decision.reason)}`;
+      continue;
     }
 
     return { finalPath: `${pathname}${search}`, hops: hop, visited };
@@ -132,13 +135,16 @@ test("P1 Route Policy: zero redirect loops across Anonymous, Pending, Suspended,
     });
     assert.equal(
       res.finalPath,
-      startPath === "/" ? "/?beta=pending&next=//evil.example" : "/beta-access"
+      startPath === "/" ? "/?beta=pending&next=//evil.example" : "/?beta=beta_access_required"
     );
     assert.ok(res.hops <= 2);
   }
 
   // Authenticated SUSPENDED & REVOKED users
-  for (const accessStatus of ["SUSPENDED", "REVOKED"] as const) {
+  for (const [accessStatus, expectedReason] of [
+    ["SUSPENDED", "access_suspended"],
+    ["REVOKED", "access_revoked"],
+  ] as const) {
     assert.equal(
       simulateNavigation({
         startPath: "/dashboard",
@@ -147,7 +153,7 @@ test("P1 Route Policy: zero redirect loops across Anonymous, Pending, Suspended,
         accessStatus,
         launchConfig: PRIV_BETA,
       }).finalPath,
-      "/beta-access"
+      `/?beta=${expectedReason}`
     );
     assert.equal(
       simulateNavigation({

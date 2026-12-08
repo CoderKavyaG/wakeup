@@ -13,7 +13,7 @@ export default async function AdminLayout({
     redirect("/?next=%2Fadmin");
   }
   if (!status.decision?.allowed) {
-    redirect("/beta-access");
+    redirect(`/?beta=${encodeURIComponent(status.decision?.reason || "beta_access_required")}`);
   }
   if (status.user.role !== "admin") {
     redirect("/dashboard");

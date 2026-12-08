@@ -13,7 +13,7 @@ export default async function PairLayout({
     redirect("/?next=%2Fpair");
   }
   if (!status.decision?.allowed) {
-    redirect("/beta-access");
+    redirect(`/?beta=${encodeURIComponent(status.decision?.reason || "beta_access_required")}`);
   }
   return <>{children}</>;
 }

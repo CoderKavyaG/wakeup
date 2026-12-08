@@ -13,7 +13,7 @@ export default async function DashboardLayout({
     redirect("/?next=%2Fdashboard");
   }
   if (!status.decision?.allowed) {
-    redirect("/beta-access");
+    redirect(`/?beta=${encodeURIComponent(status.decision?.reason || "beta_access_required")}`);
   }
   return <>{children}</>;
 }
