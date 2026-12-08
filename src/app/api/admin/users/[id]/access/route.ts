@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/betaAccess";
 import { gatewayFetch } from "@/lib/gatewayClient";
 import { revokeMachinesOnGateway } from "@/lib/gatewayRevoke";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,15 @@ export async function PATCH(
 
     return user;
   });
+
+  if (nextStatus === "ACTIVE") {
+    await recordAnalyticsEvent({
+      eventName: FUNNEL_EVENTS.BETA_ACCESS_APPROVED,
+      dedupeKey: `beta_access_approved:${target.id}`,
+      userId: target.id,
+      path: "/admin",
+    });
+  }
 
   // Immediately disconnect active Machine Gateway WebSocket sessions when revoking/suspending access
   let gatewayRevocation = null;

@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { hashToken } from "@/lib/waitlistTokens";
 import { normalizeEmail } from "@/lib/betaPolicy";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
@@ -116,6 +117,19 @@ export async function POST(request: Request) {
       { status: 409 }
     );
   }
+
+  await recordAnalyticsEvent({
+    eventName: FUNNEL_EVENTS.INVITE_REDEEMED,
+    dedupeKey: `invite_redeemed:${invite.id}`,
+    userId: user.id,
+    path: "/invite",
+  });
+  await recordAnalyticsEvent({
+    eventName: FUNNEL_EVENTS.BETA_ACCESS_APPROVED,
+    dedupeKey: `beta_access_approved:${user.id}`,
+    userId: user.id,
+    path: "/invite",
+  });
 
   return NextResponse.json({ ok: true });
 }

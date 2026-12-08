@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ArrowRight, CheckCircle2, AlertCircle, Loader2, Mail } from "lucide-react";
+import { trackClientFunnelEvent, getOrCreateClientVisitorId } from "@/components/AnalyticsWithPrivacy";
 
 interface WaitlistSignupFormProps {
   source?: string;
@@ -33,6 +34,7 @@ export function WaitlistSignupForm({
 
     try {
       const params = new URLSearchParams(window.location.search);
+      trackClientFunnelEvent("waitlist_cta_clicked", "form");
       const res = await fetch("/api/waitlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -43,6 +45,10 @@ export function WaitlistSignupForm({
           utmSource: params.get("utm_source") || undefined,
           utmMedium: params.get("utm_medium") || undefined,
           utmCampaign: params.get("utm_campaign") || undefined,
+          utmContent: params.get("utm_content") || undefined,
+          utmTerm: params.get("utm_term") || undefined,
+          refCode: params.get("ref") || undefined,
+          visitorId: getOrCreateClientVisitorId() || undefined,
           referrer: document.referrer || undefined,
           marketingConsent: true,
         }),

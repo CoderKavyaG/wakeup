@@ -602,17 +602,111 @@ model AdminAuditLog {
 }
 
 model SitePageView {
-  id           String   @id @default(cuid())
-  path         String
-  referrerHost String?
-  deviceType   String   @default("desktop")
-  visitorHash  String
-  country      String?
-  createdAt    DateTime @default(now())
+  id               String   @id @default(cuid())
+  path             String
+  referrerHost     String?
+  deviceType       String   @default("desktop")
+  browser          String?
+  os               String?
+  visitorHash      String
+  visitorId        String?
+  country          String?
+  utmSource        String?
+  utmMedium        String?
+  utmCampaign      String?
+  utmContent       String?
+  utmTerm          String?
+  refCode          String?
+  normalizedSource String?
+  channel          String?
+  isEntry          Boolean  @default(false)
+  createdAt        DateTime @default(now())
 
   @@index([createdAt])
   @@index([path])
   @@index([visitorHash])
+  @@index([visitorId])
+  @@index([normalizedSource])
+  @@index([utmCampaign])
+  @@index([channel])
+}
+
+model AnalyticsVisitor {
+  id                 String   @id
+  userId             String?
+  firstTouchSource   String?
+  firstTouchMedium   String?
+  firstTouchCampaign String?
+  firstTouchContent  String?
+  firstTouchTerm     String?
+  firstTouchRef      String?
+  firstTouchChannel  String?
+  firstReferrerHost  String?
+  firstLandingPath   String?
+  lastTouchSource    String?
+  lastTouchMedium    String?
+  lastTouchCampaign  String?
+  lastTouchContent   String?
+  lastTouchTerm      String?
+  lastTouchRef       String?
+  lastTouchChannel   String?
+  lastReferrerHost   String?
+  lastLandingPath    String?
+  visitCount         Int      @default(1)
+  firstSeenAt        DateTime @default(now())
+  lastSeenAt         DateTime @default(now())
+
+  @@index([firstSeenAt])
+  @@index([lastSeenAt])
+  @@index([userId])
+  @@index([firstTouchSource])
+  @@index([lastTouchSource])
+  @@index([firstTouchCampaign])
+  @@index([lastTouchCampaign])
+}
+
+model AnalyticsEvent {
+  id           String   @id @default(cuid())
+  eventName    String
+  dedupeKey    String?  @unique
+  visitorId    String?
+  userId       String?
+  path         String?
+  channel      String?
+  source       String?
+  medium       String?
+  campaign     String?
+  content      String?
+  term         String?
+  referrerHost String?
+  landingPath  String?
+  createdAt    DateTime @default(now())
+
+  @@index([eventName])
+  @@index([createdAt])
+  @@index([visitorId])
+  @@index([userId])
+  @@index([source])
+  @@index([campaign])
+}
+
+model CampaignLink {
+  id              String   @id @default(cuid())
+  label           String
+  destinationUrl  String
+  source          String
+  medium          String
+  campaign        String
+  content         String?
+  term            String?
+  refCode         String?
+  generatedUrl    String
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  @@index([source])
+  @@index([campaign])
+  @@index([createdAt])
 }
 
 

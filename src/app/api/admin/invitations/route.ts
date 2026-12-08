@@ -9,6 +9,7 @@ import {
 } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
 import { renderBetaInvitationEmail } from "@/lib/email/templates";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
@@ -110,6 +111,12 @@ export async function POST(request: Request) {
     templateKey: "beta_invitation",
     leadId: lead?.id,
     idempotencyKey: `beta-invite:${invitation.id}`,
+  });
+
+  await recordAnalyticsEvent({
+    eventName: FUNNEL_EVENTS.INVITE_CREATED,
+    dedupeKey: `invite_created:${invitation.id}`,
+    path: "/admin",
   });
 
   return NextResponse.json({

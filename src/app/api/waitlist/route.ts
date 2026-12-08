@@ -10,6 +10,8 @@ import {
 } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
 import { renderWaitlistVerificationEmail } from "@/lib/email/templates";
+import { parseAttributionFromInput } from "@/lib/analytics/attribution";
+import { FUNNEL_EVENTS, recordAnalyticsEvent, sanitizeVisitorId } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
@@ -152,6 +154,34 @@ export async function POST(request: Request) {
       leadId: lead.id,
       idempotencyKey: `waitlist-verify:${lead.id}:${verifyTokenHash.slice(0, 16)}`,
       unsubscribeUrl,
+    });
+
+    const cookieHeader = request.headers.get("cookie") || "";
+    const cookieMatch = cookieHeader.match(/(?:^|;\s*)wk_vid=([^;]+)/);
+    const visitorId =
+      sanitizeVisitorId((body as Record<string, unknown>).visitorId) ||
+      sanitizeVisitorId(cookieMatch?.[1] ? decodeURIComponent(cookieMatch[1]) : null);
+
+    const parsedAttr = parseAttributionFromInput({
+      path: "/",
+      searchParams: {
+        utm_source: attribution.utmSource || undefined,
+        utm_medium: attribution.utmMedium || undefined,
+        utm_campaign: attribution.utmCampaign || undefined,
+        utm_content: typeof (body as Record<string, unknown>).utmContent === "string" ? String((body as Record<string, unknown>).utmContent) : undefined,
+        utm_term: typeof (body as Record<string, unknown>).utmTerm === "string" ? String((body as Record<string, unknown>).utmTerm) : undefined,
+        ref: typeof (body as Record<string, unknown>).refCode === "string" ? String((body as Record<string, unknown>).refCode) : undefined,
+      },
+      referrer: attribution.referrer || undefined,
+      currentOriginHost: request.headers.get("host"),
+    });
+
+    await recordAnalyticsEvent({
+      eventName: FUNNEL_EVENTS.WAITLIST_SUBMITTED,
+      dedupeKey: `waitlist_submitted:${lead.id}`,
+      visitorId,
+      path: "/waitlist",
+      attribution: parsedAttr.utmSource || parsedAttr.referrerHost ? parsedAttr : undefined,
     });
 
     return NextResponse.json({ ok: true, message: GENERIC_SUCCESS_MESSAGE });

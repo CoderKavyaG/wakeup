@@ -2,49 +2,61 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { filterAnalyticsEvent } from "@/lib/analyticsPrivacy";
+import { checkDistributedRateLimit } from "@/lib/ratelimit";
+import {
+  detectDeviceBrowserOs,
+  mergeVisitorTouch,
+  parseAttributionFromInput,
+} from "@/lib/analytics/attribution";
+import {
+  ALLOWED_CLIENT_EVENTS,
+  FUNNEL_EVENTS,
+  recordAnalyticsEvent,
+  sanitizeVisitorId,
+  type FunnelEventName,
+} from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
-function detectDeviceType(userAgent: string): "desktop" | "mobile" | "tablet" {
-  const ua = userAgent.toLowerCase();
-  if (/ipad|tablet|playbook|silk|(android(?!.*mobile))/.test(ua)) {
-    return "tablet";
-  }
-  if (/mobile|iphone|ipod|android.*mobile|blackberry|iemobile|opera mini/.test(ua)) {
-    return "mobile";
-  }
-  return "desktop";
-}
-
-function normalizeReferrerHost(rawReferrer: unknown, requestHost: string | null): string | null {
-  if (typeof rawReferrer !== "string" || !rawReferrer.trim()) return null;
-  try {
-    const url = new URL(rawReferrer.trim());
-    const host = url.hostname.toLowerCase().replace(/^www\./, "");
-    if (!host) return null;
-    if (requestHost && host === requestHost.toLowerCase().replace(/^www\./, "").split(":")[0]) {
-      return null;
-    }
-    if (host === "localhost" || host === "127.0.0.1") return null;
-    return host.slice(0, 120);
-  } catch {
-    return null;
-  }
-}
+export const WK_VISITOR_COOKIE = "wk_vid";
 
 export async function POST(req: NextRequest) {
+  const response = new NextResponse(null, { status: 204 });
+
   try {
+    const forwardedFor = req.headers.get("x-forwarded-for") || "";
+    const ip =
+      forwardedFor.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "unknown";
+
+    const rl = await checkDistributedRateLimit({
+      key: `analytics_collect:${ip}`,
+      limit: 60,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) {
+      return new NextResponse(null, { status: 429 });
+    }
+
     const body = (await req.json().catch(() => null)) as {
       path?: unknown;
+      search?: unknown;
       referrer?: unknown;
+      visitorId?: unknown;
+      eventName?: unknown;
+      dedupeKey?: unknown;
+      isEntry?: unknown;
     } | null;
 
     if (!body || typeof body.path !== "string") {
-      return new NextResponse(null, { status: 204 });
+      return response;
     }
 
     const rawPath = body.path.trim().split("?")[0].split("#")[0] || "/";
-    const normalizedPath = rawPath.startsWith("/") ? rawPath.slice(0, 200) : `/${rawPath.slice(0, 199)}`;
+    const normalizedPath = rawPath.startsWith("/")
+      ? rawPath.slice(0, 200)
+      : `/${rawPath.slice(0, 199)}`;
 
     // Enforce exact same privacy boundary as Vercel Analytics
     const filtered = filterAnalyticsEvent({
@@ -52,16 +64,14 @@ export async function POST(req: NextRequest) {
       url: `https://wakeup.local${normalizedPath}`,
     });
     if (!filtered) {
-      return new NextResponse(null, { status: 204 });
+      return response;
     }
 
     const ua = req.headers.get("user-agent") || "";
     if (/bot|crawler|spider|slurp|headlesschrome|lighthouse/i.test(ua)) {
-      return new NextResponse(null, { status: 204 });
+      return response;
     }
 
-    const forwardedFor = req.headers.get("x-forwarded-for") || "";
-    const ip = forwardedFor.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
     const dayKey = new Date().toISOString().slice(0, 10);
     const salt = process.env.AUTH_SECRET || "wakeup-visitor-salt";
     const visitorHash = crypto
@@ -70,22 +80,137 @@ export async function POST(req: NextRequest) {
       .digest("hex")
       .slice(0, 24);
 
-    const referrerHost = normalizeReferrerHost(body.referrer, req.headers.get("host"));
-    const deviceType = detectDeviceType(ua);
-    const country = req.headers.get("x-vercel-ip-country")?.slice(0, 8) || null;
+    const existingCookieVid = sanitizeVisitorId(
+      req.cookies.get(WK_VISITOR_COOKIE)?.value
+    );
+    const clientVid = sanitizeVisitorId(body.visitorId);
+    const visitorId =
+      existingCookieVid || clientVid || crypto.randomBytes(16).toString("hex");
 
-    await prisma.sitePageView.create({
-      data: {
-        path: normalizedPath,
-        referrerHost,
-        deviceType,
-        visitorHash,
-        country,
+    const rawSearch =
+      typeof body.search === "string"
+        ? body.search.replace(/^\?/, "")
+        : "";
+    const parsedSearch = rawSearch
+      ? Object.fromEntries(new URLSearchParams(rawSearch).entries())
+      : undefined;
+
+    const parsed = parseAttributionFromInput({
+      path: body.path,
+      searchParams: parsedSearch,
+      referrer: typeof body.referrer === "string" ? body.referrer : undefined,
+      currentOriginHost: req.headers.get("host"),
+    });
+
+    const { deviceType, browser, os } = detectDeviceBrowserOs(ua);
+    const country = req.headers.get("x-vercel-ip-country")?.slice(0, 8) || null;
+    const isEventOnly =
+      typeof body.eventName === "string" &&
+      body.eventName !== FUNNEL_EVENTS.LANDING_PAGE_VIEW;
+    const isEntry = Boolean(body.isEntry);
+
+    const existingVisitor = await prisma.analyticsVisitor.findUnique({
+      where: { id: visitorId },
+      select: {
+        firstTouchSource: true,
+        firstTouchMedium: true,
+        firstTouchCampaign: true,
+        firstTouchContent: true,
+        firstTouchTerm: true,
+        firstTouchRef: true,
+        firstTouchChannel: true,
+        firstReferrerHost: true,
+        firstLandingPath: true,
+        lastTouchSource: true,
+        lastTouchMedium: true,
+        lastTouchCampaign: true,
+        lastTouchContent: true,
+        lastTouchTerm: true,
+        lastTouchRef: true,
+        lastTouchChannel: true,
+        lastReferrerHost: true,
+        lastLandingPath: true,
       },
     });
+
+    const mergedTouch = mergeVisitorTouch(existingVisitor, parsed);
+
+    await prisma.analyticsVisitor.upsert({
+      where: { id: visitorId },
+      create: {
+        id: visitorId,
+        ...mergedTouch,
+        visitCount: 1,
+      },
+      update: {
+        ...mergedTouch,
+        lastSeenAt: new Date(),
+        ...(isEntry ? { visitCount: { increment: 1 } } : {}),
+      },
+    });
+
+    if (!isEventOnly) {
+      await prisma.sitePageView.create({
+        data: {
+          path: normalizedPath,
+          referrerHost: parsed.referrerHost,
+          deviceType,
+          browser,
+          os,
+          visitorHash,
+          visitorId,
+          country,
+          utmSource: parsed.utmSource,
+          utmMedium: parsed.utmMedium,
+          utmCampaign: parsed.utmCampaign,
+          utmContent: parsed.utmContent,
+          utmTerm: parsed.utmTerm,
+          refCode: parsed.refCode,
+          normalizedSource: parsed.normalizedSource,
+          channel: parsed.channel,
+          isEntry,
+        },
+      });
+    }
+
+    const dedupeKey =
+      typeof body.dedupeKey === "string" && body.dedupeKey.trim()
+        ? body.dedupeKey.trim().slice(0, 120)
+        : undefined;
+
+    if (
+      typeof body.eventName === "string" &&
+      ALLOWED_CLIENT_EVENTS.has(body.eventName)
+    ) {
+      await recordAnalyticsEvent({
+        eventName: body.eventName as FunnelEventName,
+        dedupeKey,
+        visitorId,
+        path: normalizedPath,
+        attribution: parsed,
+      });
+    } else if (!isEventOnly && (normalizedPath === "/" || isEntry)) {
+      await recordAnalyticsEvent({
+        eventName: FUNNEL_EVENTS.LANDING_PAGE_VIEW,
+        dedupeKey: dedupeKey || `landing:${visitorId}:${dayKey}`,
+        visitorId,
+        path: normalizedPath,
+        attribution: parsed,
+      });
+    }
+
+    if (!existingCookieVid) {
+      response.cookies.set(WK_VISITOR_COOKIE, visitorId, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 180,
+        secure: process.env.NODE_ENV === "production",
+      });
+    }
   } catch {
     // Degrade silently if migration hasn't run yet or client aborted
   }
 
-  return new NextResponse(null, { status: 204 });
+  return response;
 }

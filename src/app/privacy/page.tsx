@@ -59,9 +59,9 @@ const PROCESSOR_ROWS = [
     processor: "Vercel, Upstash Redis, Sentry",
   },
   {
-    category: "Public pageview analytics",
-    why: "Measure aggregate traffic on public marketing pages only (private workspace, admin, and invite/verification token routes are excluded)",
-    processor: "Vercel Web Analytics",
+    category: "Public pageview & attribution analytics",
+    why: "Measure aggregate traffic, campaign attribution (UTM/referrer), and product funnel milestones on public marketing pages without storing raw IP addresses, emails, or tokens (private workspace, admin, and token-bearing routes are excluded)",
+    processor: "Vercel Web Analytics, Wakeup First-Party Analytics (PostgreSQL)",
   },
   {
     category: "Waitlist & beta email delivery",
@@ -158,7 +158,7 @@ export default function PrivacyPage() {
                     Request logs, rate-limiting counters, and error diagnostics needed to keep the service reliable and protected against abuse.
                   </li>
                   <li>
-                    Cookie-free aggregate pageview metrics via Vercel Web Analytics on public marketing pages only; authenticated workspace, admin, and token-bearing routes such as{" "}
+                    Aggregate pageview metrics via Vercel Web Analytics and privacy-preserving first-party attribution (pseudonymous visitor identifier cookie, UTM campaign tags, external referrer host, and non-PII funnel milestones) on public marketing pages; no raw IP addresses, email addresses, or verification/invite tokens are stored in analytics records, and authenticated workspace, admin, and token-bearing routes such as{" "}
                     <code className="font-mono text-xs text-[#111315]">/invite/*</code> and{" "}
                     <code className="font-mono text-xs text-[#111315]">/waitlist/verify</code> are excluded before any event is sent.
                   </li>

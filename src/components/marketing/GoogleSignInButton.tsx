@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { signIn } from "next-auth/react";
 import { ArrowRight } from "lucide-react";
 import { sanitizeInternalNextPath } from "@/lib/routePolicy";
+import { trackClientFunnelEvent } from "@/components/AnalyticsWithPrivacy";
 
 interface GoogleSignInButtonProps {
   label?: string;
@@ -26,6 +27,7 @@ export function GoogleSignInButton({
 
   const handleSignIn = async () => {
     setLoading(true);
+    trackClientFunnelEvent("signup_started", "google");
     try {
       let target = "/dashboard";
       if (typeof window !== "undefined") {

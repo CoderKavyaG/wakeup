@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Check, Circle, Folder, GitBranch, Lightbulb, Search } from "lucide-react";
+import { trackClientFunnelEvent } from "@/components/AnalyticsWithPrivacy";
 
 type ModeView = "screenshots" | "projects" | "cockpit";
 
@@ -163,6 +164,23 @@ export function WorkspaceShowcase() {
   const [draft, setDraft] = useState("");
   const [cockpitFilter, setCockpitFilter] = useState("");
   const [selectedCmd, setSelectedCmd] = useState("context");
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          trackClientFunnelEvent("pricing_or_product_interest", "workspace_section");
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const activeProject = projects.find((p) => p.id === activeId) ?? projects[0];
   const activeShot = PRODUCT_SCREENSHOTS.find((s) => s.id === activeShotId) ?? PRODUCT_SCREENSHOTS[0];
@@ -237,7 +255,7 @@ export function WorkspaceShowcase() {
   const currentCommand = commands.find((c) => c.id === selectedCmd) ?? commands[0];
 
   return (
-    <section id="workspace" className="scroll-mt-16 w-full border-b border-black/[0.07] bg-[#F7F8F7]">
+    <section ref={sectionRef} id="workspace" className="scroll-mt-16 w-full border-b border-black/[0.07] bg-[#F7F8F7]">
       <div className="mx-auto max-w-[1280px]">
         {/* Top Architectural Header Strip */}
         <div className="flex flex-col justify-between gap-8 px-4 pt-20 pb-12 sm:px-8 sm:pt-24 sm:pb-14 lg:flex-row lg:items-end lg:px-10 lg:pt-28 lg:pb-16">

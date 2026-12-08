@@ -4,6 +4,8 @@ import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import { generateSecureToken, hashToken } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
 import { renderWaitlistWelcomeEmail } from "@/lib/email/templates";
+import { parseAttributionFromInput } from "@/lib/analytics/attribution";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,10 @@ async function redeemVerificationToken(rawToken: string | null) {
           confirmedAt: true,
           bouncedAt: true,
           complainedAt: true,
+          utmSource: true,
+          utmMedium: true,
+          utmCampaign: true,
+          referrer: true,
         },
       },
     },
@@ -95,6 +101,23 @@ async function redeemVerificationToken(rawToken: string | null) {
       leadId: tokenRecord.lead.id,
       idempotencyKey: `waitlist-welcome:${tokenRecord.lead.id}`,
       unsubscribeUrl,
+    });
+
+    const parsedAttr = parseAttributionFromInput({
+      path: "/waitlist/verify",
+      searchParams: {
+        utm_source: tokenRecord.lead.utmSource || undefined,
+        utm_medium: tokenRecord.lead.utmMedium || undefined,
+        utm_campaign: tokenRecord.lead.utmCampaign || undefined,
+      },
+      referrer: tokenRecord.lead.referrer || undefined,
+    });
+
+    await recordAnalyticsEvent({
+      eventName: FUNNEL_EVENTS.WAITLIST_VERIFIED,
+      dedupeKey: `waitlist_verified:${tokenRecord.lead.id}`,
+      path: "/waitlist/verify",
+      attribution: parsedAttr.utmSource || parsedAttr.referrerHost ? parsedAttr : undefined,
     });
   }
 

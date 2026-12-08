@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBetaSession } from "@/lib/betaAccess";
 import { decrypt } from "@/lib/encryption";
 import { safeQuery } from "@/lib/db-safe";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export async function GET(request: Request) {
   try {
@@ -13,6 +14,14 @@ export async function GET(request: Request) {
     const session = { user: { id: betaGate.userId, email: betaGate.user.email, name: betaGate.user.name, role: betaGate.user.role } };
     const userId = session.user.id;
     const layoutId = `global-layout-${userId}`;
+
+    // Non-blocking first-dashboard-visit milestone for funnel attribution
+    void recordAnalyticsEvent({
+      eventName: FUNNEL_EVENTS.FIRST_DASHBOARD_VISIT,
+      dedupeKey: `first_dashboard_visit:${userId}`,
+      userId,
+      path: "/dashboard",
+    });
 
     // One-time migration for existing users
     const migrateToken = request.headers.get("x-github-token-migrate");

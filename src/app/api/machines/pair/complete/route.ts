@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit, extractClientIp } from "@/lib/ratelimit";
 import { assertUserHasBetaAccess } from "@/lib/betaAccess";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export async function POST(request: Request) {
   try {
@@ -52,6 +53,13 @@ export async function POST(request: Request) {
     if (consumed.count !== 1) {
       return NextResponse.json({ error: "Pairing token already consumed" }, { status: 409 });
     }
+
+    await recordAnalyticsEvent({
+      eventName: FUNNEL_EVENTS.MACHINE_PAIRED,
+      dedupeKey: `machine_paired:${token.ownerUserId}`,
+      userId: token.ownerUserId,
+      path: "/pair",
+    });
 
     return NextResponse.json({
       status: "approved",

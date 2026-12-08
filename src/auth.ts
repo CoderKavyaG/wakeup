@@ -3,8 +3,10 @@ import Google from 'next-auth/providers/google'
 import Credentials from 'next-auth/providers/credentials'
 import { authConfig } from './auth.config'
 import { provisionUserIdentity } from '@/lib/userProvisioning'
+import { cookies } from 'next/headers'
 import { isLocalTestAuthEnabled, verifyLocalTestCredentials } from '@/lib/localTestAuth'
 import { ensureInitialAdminBootstrap } from '@/lib/betaAccess'
+import { FUNNEL_EVENTS, reconcileVisitorWithUser, recordAnalyticsEvent, sanitizeVisitorId } from '@/lib/analytics/funnel'
 
 const localTestProvider = isLocalTestAuthEnabled()
   ? [
@@ -74,6 +76,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             userId: provisioned.id,
             email: provisioned.email,
             emailVerified: profile?.email_verified === true,
+          });
+          let visitorId: string | null = null;
+          try {
+            const cookieStore = await cookies();
+            visitorId = sanitizeVisitorId(cookieStore.get('wk_vid')?.value);
+          } catch {
+            // Outside request scope
+          }
+          if (visitorId) {
+            await reconcileVisitorWithUser(visitorId, provisioned.id);
+          }
+          await recordAnalyticsEvent({
+            eventName: FUNNEL_EVENTS.SIGNUP_COMPLETED,
+            dedupeKey: `signup_completed:${provisioned.id}`,
+            visitorId,
+            userId: provisioned.id,
+            path: '/',
           });
         } catch (err) {
           console.error("Prisma error during Google signIn callback:", err);

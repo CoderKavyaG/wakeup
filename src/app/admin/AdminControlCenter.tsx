@@ -13,10 +13,12 @@ import {
   UserPlus,
   Download,
   AlertTriangle,
+  BarChart3,
 } from "lucide-react";
 import { AdminOverviewView } from "./AdminOverviewView";
+import { AdminAnalyticsView } from "./AdminAnalyticsView";
 
-type AdminTab = "overview" | "waitlist" | "access" | "email" | "launch" | "audit";
+type AdminTab = "overview" | "analytics" | "waitlist" | "access" | "email" | "launch" | "audit";
 
 export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
   const [tab, setTab] = useState<AdminTab>("overview");
@@ -264,6 +266,7 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
           {(
             [
               ["overview", "Overview", ShieldCheck],
+              ["analytics", "Analytics", BarChart3],
               ["waitlist", "Waitlist", Users],
               ["access", "Access & Invites", UserPlus],
               ["email", "Email Center", Mail],
@@ -299,6 +302,8 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
             onNavigateTab={(nextTab) => setTab(nextTab)}
           />
         )}
+
+        {tab === "analytics" && <AdminAnalyticsView />}
 
         {tab === "waitlist" && (
           <div className="space-y-4">

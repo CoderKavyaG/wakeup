@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireBetaSession } from "@/lib/betaAccess";
 import { decrypt } from "@/lib/encryption";
+import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
 
@@ -327,6 +328,13 @@ export async function POST(request: Request) {
         phase: phase || "idea",
         ogImageUrl: computedOgImageUrl,
       },
+    });
+
+    await recordAnalyticsEvent({
+      eventName: FUNNEL_EVENTS.FIRST_PROJECT_CREATED,
+      dedupeKey: `first_project_created:${userId}`,
+      userId,
+      path: "/dashboard",
     });
 
     return NextResponse.json(project);
