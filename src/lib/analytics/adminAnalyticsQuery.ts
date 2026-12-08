@@ -143,6 +143,8 @@ export async function getAdminAnalyticsOverview(params: {
     prevEvents,
     visitorsInWindow,
     filterOptionsRows,
+    waitlistStatusGroups,
+    topReferrerLeads,
     vercelResult,
   ] = await Promise.all([
     prisma.sitePageView.findMany({
@@ -216,6 +218,21 @@ export async function getAdminAnalyticsOverview(params: {
       select: { normalizedSource: true, utmCampaign: true },
       distinct: ["normalizedSource", "utmCampaign"],
       take: 200,
+    }),
+    prisma.waitlistLead.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.waitlistLead.findMany({
+      where: { referralCount: { gt: 0 } },
+      orderBy: { referralCount: "desc" },
+      take: 10,
+      select: {
+        email: true,
+        referralCode: true,
+        referralCount: true,
+        status: true,
+      },
     }),
     params.includeVercel === false
       ? Promise.resolve<VercelAnalyticsResult>({
@@ -678,6 +695,25 @@ export async function getAdminAnalyticsOverview(params: {
     )
   ).sort();
 
+  const statusCountMap = new Map<string, number>();
+  for (const g of waitlistStatusGroups) {
+    statusCountMap.set(g.status, g._count._all);
+  }
+  const referralVisits = currEventCounts[FUNNEL_EVENTS.REFERRAL_LINK_VISITED] || 0;
+  const referralSubmissions = currEventCounts[FUNNEL_EVENTS.REFERRAL_SUBMITTED] || 0;
+  const referralVerified = currEventCounts[FUNNEL_EVENTS.REFERRAL_VERIFIED] || 0;
+  const referralCopies = currEventCounts[FUNNEL_EVENTS.REFERRAL_LINK_COPIED] || 0;
+  const xShareInitiated = new Set(
+    currentEvents
+      .filter((e) => e.eventName === FUNNEL_EVENTS.SOCIAL_SHARE_CLICKED && e.source === "x")
+      .map((e) => e.userId || e.visitorId || e.id)
+  ).size;
+  const linkedinShareInitiated = new Set(
+    currentEvents
+      .filter((e) => e.eventName === FUNNEL_EVENTS.SOCIAL_SHARE_CLICKED && e.source === "linkedin")
+      .map((e) => e.userId || e.visitorId || e.id)
+  ).size;
+
   return {
     window: {
       range: window.preset,
@@ -785,6 +821,24 @@ export async function getAdminAnalyticsOverview(params: {
     availableFilters: {
       sources: availableSources,
       campaigns: availableCampaigns,
+    },
+    waitlistBreakdown: {
+      pendingVerification: statusCountMap.get("PENDING_VERIFICATION") || 0,
+      confirmedAwaitingReview: statusCountMap.get("CONFIRMED") || 0,
+      approved: (statusCountMap.get("APPROVED") || 0) + (statusCountMap.get("INVITED") || 0),
+      rejected: statusCountMap.get("REJECTED") || 0,
+      activated: statusCountMap.get("ACTIVATED") || 0,
+    },
+    referrals: {
+      referralVisits,
+      referralSubmissions,
+      referralVerified,
+      referralCopies,
+      xShareInitiated,
+      linkedinShareInitiated,
+      uniqueReferrers: topReferrerLeads.length,
+      referralConversionRate: computeRatePct(referralVerified, referralVisits),
+      topReferrers: topReferrerLeads,
     },
   };
 }

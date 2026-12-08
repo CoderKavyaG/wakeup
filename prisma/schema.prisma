@@ -470,7 +470,7 @@ model LaunchConfig {
 model WaitlistLead {
   id                   String    @id @default(cuid())
   email                String    @unique
-  status               String    @default("PENDING_VERIFICATION") // "PENDING_VERIFICATION" | "CONFIRMED" | "INVITED" | "ACTIVATED" | "UNSUBSCRIBED" | "BOUNCED" | "COMPLAINED"
+  status               String    @default("PENDING_VERIFICATION") // "PENDING_VERIFICATION" | "CONFIRMED" | "APPROVED" | "REJECTED" | "INVITED" | "ACTIVATED" | "UNSUBSCRIBED" | "BOUNCED" | "COMPLAINED"
   source               String?
   utmSource            String?
   utmMedium            String?
@@ -479,7 +479,13 @@ model WaitlistLead {
   marketingConsent     Boolean   @default(true)
   tags                 String[]  @default([])
   notes                String?   @db.Text
+  referralCode         String?   @unique
+  referredByLeadId     String?
+  referralCount        Int       @default(0)
   confirmedAt          DateTime?
+  approvedAt           DateTime?
+  rejectedAt           DateTime?
+  lastEmailError       String?
   unsubscribedAt       DateTime?
   bouncedAt            DateTime?
   complainedAt         DateTime?
@@ -494,6 +500,7 @@ model WaitlistLead {
 
   @@index([status])
   @@index([createdAt])
+  @@index([referredByLeadId])
 }
 
 model WaitlistVerificationToken {

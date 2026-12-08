@@ -15,6 +15,11 @@ export const FUNNEL_EVENTS = {
   FIRST_DASHBOARD_VISIT: "first_dashboard_visit",
   FIRST_PROJECT_CREATED: "first_project_created",
   MACHINE_PAIRED: "machine_paired",
+  REFERRAL_LINK_VISITED: "referral_link_visited",
+  REFERRAL_LINK_COPIED: "referral_link_copied",
+  SOCIAL_SHARE_CLICKED: "social_share_clicked",
+  REFERRAL_SUBMITTED: "referral_submitted",
+  REFERRAL_VERIFIED: "referral_verified",
 } as const;
 
 export type FunnelEventName = (typeof FUNNEL_EVENTS)[keyof typeof FUNNEL_EVENTS];
@@ -24,6 +29,8 @@ export const ALLOWED_CLIENT_EVENTS = new Set<string>([
   FUNNEL_EVENTS.PRODUCT_INTEREST,
   FUNNEL_EVENTS.WAITLIST_CTA_CLICKED,
   FUNNEL_EVENTS.SIGNUP_STARTED,
+  FUNNEL_EVENTS.REFERRAL_LINK_COPIED,
+  FUNNEL_EVENTS.SOCIAL_SHARE_CLICKED,
 ]);
 
 export function sanitizeVisitorId(raw: unknown): string | null {

@@ -13,6 +13,36 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function getLogoUrl(): string {
+  const base =
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+    process.env.AUTH_URL?.trim() ||
+    "https://wakeup.kavi.live";
+  const clean = base.replace(/\/+$/, "");
+  // Always serve PNG from canonical HTTPS origin for Gmail/Outlook compatibility
+  if (clean.startsWith("http://localhost") || clean.startsWith("http://127.0.0.1")) {
+    return "https://wakeup.kavi.live/images/wakeup-logo-light.png";
+  }
+  return `${clean}/images/wakeup-logo-light.png`;
+}
+
+function renderFounderNote(noteText: string): string {
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0;border-top:1px solid #EAE8E1;">
+      <tr>
+        <td style="padding-top:20px;">
+          <p style="margin:0 0 6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#0E684E;">
+            Note from Kavya (@goelsahhab)
+          </p>
+          <p style="margin:0;font-size:14px;line-height:1.65;color:#2E312D;">
+            ${escapeHtml(noteText)}
+          </p>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
 function wrapLayout(
   title: string,
   preheader: string,
@@ -20,6 +50,7 @@ function wrapLayout(
   bodyHtml: string,
   footerHtml: string
 ): string {
+  const logoUrl = getLogoUrl();
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -29,31 +60,24 @@ function wrapLayout(
   <meta name="supported-color-schemes" content="light">
   <title>${escapeHtml(title)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#F2F4F3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111315;-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background-color:#F5F3ED;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111315;-webkit-font-smoothing:antialiased;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F2F4F3;padding:36px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F5F3ED;padding:32px 14px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #E2E5E3;border-radius:18px;overflow:hidden;box-shadow:0 8px 30px rgba(11,13,12,0.06);">
-          <!-- Branded Obsidian Header -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E5E2D9;border-radius:16px;overflow:hidden;">
+          <!-- Light-First Branded Header with Real Wakeup Logo -->
           <tr>
-            <td style="background-color:#0B0D0C;padding:20px 32px;border-bottom:1px solid #1E2421;">
+            <td style="background-color:#FCFBF8;padding:24px 32px 20px;border-bottom:1px solid #ECEAE2;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="left" valign="middle">
-                    <table role="presentation" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td style="width:28px;height:28px;background-color:#151917;border:1px solid #2A312D;border-radius:8px;text-align:center;vertical-align:middle;font-size:13px;font-weight:800;color:#FAFBF9;letter-spacing:-0.04em;">
-                          W<span style="color:#10B57E;">.</span>
-                        </td>
-                        <td style="padding-left:10px;font-size:17px;font-weight:700;letter-spacing:-0.03em;color:#FAFBF9;">
-                          wakeup
-                        </td>
-                      </tr>
-                    </table>
+                    <a href="https://wakeup.kavi.live/" style="text-decoration:none;display:inline-block;">
+                      <img src="${escapeHtml(logoUrl)}" alt="Wakeup" height="28" style="display:block;height:28px;width:auto;border:0;" />
+                    </a>
                   </td>
                   <td align="right" valign="middle">
-                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:#132A22;border:1px solid #1D4A3A;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#62D9B2;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;background-color:#EEF5F2;border:1px solid #D1E6DD;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#0E684E;">
                       ${escapeHtml(eyebrow)}
                     </span>
                   </td>
@@ -71,8 +95,8 @@ function wrapLayout(
 
           <!-- Grounded Footer -->
           <tr>
-            <td style="background-color:#F8F9F8;border-top:1px solid #EAECEB;padding:18px 32px;">
-              <div style="font-size:12px;line-height:1.65;color:#666B67;">
+            <td style="background-color:#FAF9F5;border-top:1px solid #ECEAE2;padding:18px 32px;">
+              <div style="font-size:12px;line-height:1.65;color:#6A6D67;">
                 ${footerHtml}
               </div>
             </td>
@@ -89,43 +113,46 @@ export function renderWaitlistVerificationEmail(input: {
   verifyUrl: string;
   unsubscribeUrl: string;
 }): RenderedEmail {
-  const subject = "Confirm your email for the Wakeup waitlist";
+  const subject = "Verify your email for Wakeup";
+  const founderNote =
+    "I built Wakeup because my repos lived in GitHub, tasks in random notes, and dev servers in 6 different terminals. I needed one calm place to run my day — built it for myself first, and now opening it to anyone who feels the same mess.";
+
   const bodyHtml = `
-    <p style="margin:0 0 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#0E684E;">
-      Step 1 of 1 · Verify address
-    </p>
-    <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
-      Confirm your email address
+    <h1 style="margin:0 0 12px;font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
+      Verify your email address
     </h1>
     <p style="margin:0 0 22px;font-size:15px;line-height:1.65;color:#4C4F4A;">
-      Thanks for joining the Wakeup private-beta waitlist. Confirm that you own this email address to lock in your spot.
+      We got your waitlist request. Click below to confirm this is your email — once verified, your spot is locked in for review.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
       <tr>
-        <td style="border-radius:999px;background-color:#0B0D0C;">
-          <a href="${escapeHtml(input.verifyUrl)}" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:600;color:#FAFBF9;text-decoration:none;border-radius:999px;">
-            Confirm email &rarr;
+        <td style="border-radius:999px;background-color:#171916;">
+          <a href="${escapeHtml(input.verifyUrl)}" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:600;color:#FCFBF8;text-decoration:none;border-radius:999px;">
+            Verify email address &rarr;
           </a>
         </td>
       </tr>
     </table>
-    <div style="margin:0 0 18px;padding:14px 16px;background-color:#F6F8F7;border:1px solid #E2E8E5;border-left:3px solid #0E684E;border-radius:10px;">
+    <div style="margin:0 0 18px;padding:13px 16px;background-color:#F7F6F1;border:1px solid #E6E4DC;border-left:3px solid #0E684E;border-radius:10px;">
       <p style="margin:0;font-size:13px;line-height:1.6;color:#4C4F4A;">
-        <strong style="color:#111315;">24-hour link:</strong> Confirming your email reserves your place on the waitlist and does not grant immediate workspace access.
+        <strong style="color:#111315;">24-hour link:</strong> Verifying confirms your waitlist spot and does not grant immediate workspace access.
       </p>
     </div>
-    <p style="margin:0;font-size:12px;line-height:1.5;color:#7A807B;word-break:break-all;">
-      Button not working? Copy this link: <a href="${escapeHtml(input.verifyUrl)}" style="color:#0E684E;text-decoration:underline;">${escapeHtml(input.verifyUrl)}</a>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#7A7D77;word-break:break-all;">
+      Or copy this link: <a href="${escapeHtml(input.verifyUrl)}" style="color:#0E684E;text-decoration:underline;">${escapeHtml(input.verifyUrl)}</a>
     </p>
+    ${renderFounderNote(founderNote)}
   `;
-  const footerHtml = `Wakeup · Personal Developer OS &nbsp;·&nbsp; If you didn't request this, ignore it or <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#0E684E;text-decoration:underline;">unsubscribe</a>.`;
-  const text = `Confirm your email for the Wakeup waitlist\n\nConfirm your address: ${input.verifyUrl}\n\nThis link expires in 24 hours. Confirming your email reserves your place on the waitlist and does not grant immediate workspace access.\n\nUnsubscribe: ${input.unsubscribeUrl}`;
+
+  const footerHtml = `Wakeup &middot; Developer OS &nbsp;&middot;&nbsp; <a href="https://wakeup.kavi.live/" style="color:#0E684E;text-decoration:underline;">wakeup.kavi.live</a> &nbsp;&middot;&nbsp; <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6A6D67;text-decoration:underline;">Unsubscribe</a>`;
+  const text = `Verify your email for Wakeup\n\nWe got your waitlist request. Verify your email (link expires in 24 hours): ${input.verifyUrl}\n\nVerifying confirms your waitlist spot — beta access is approved separately.\n\nNote from Kavya (@goelsahhab): ${founderNote}\n\nUnsubscribe: ${input.unsubscribeUrl}`;
+
   return {
     subject,
     html: wrapLayout(
       subject,
-      "Confirm your email to reserve your spot on the Wakeup private-beta waitlist.",
-      "WAITLIST",
+      "Click to verify your email and lock in your Wakeup waitlist spot.",
+      "VERIFY EMAIL",
       bodyHtml,
       footerHtml
     ),
@@ -135,39 +162,50 @@ export function renderWaitlistVerificationEmail(input: {
 
 export function renderWaitlistWelcomeEmail(input: {
   unsubscribeUrl: string;
+  referralUrl?: string | null;
 }): RenderedEmail {
   const subject = "You're on the Wakeup waitlist.";
+  const founderNote =
+    "Honestly, I didn't want another bloated workspace full of AI popups. Wakeup works deterministically first, keeps your projects and local machine in one view, and lets you plug in AI only if you want to. Follow the raw build on X at @goelsahhab — I share everything as it ships.";
+
+  const referralBlock = input.referralUrl
+    ? `
+      <div style="margin:20px 0 6px;padding:16px 18px;border-radius:12px;background-color:#F7F6F1;border:1px solid #E5E2D9;">
+        <p style="margin:0 0 6px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#0E684E;">
+          Your referral link
+        </p>
+        <p style="margin:0 0 10px;font-size:13.5px;line-height:1.55;color:#4C4F4A;">
+          Know another builder who needs this? Share your link — every verified signup moves your spot up.
+        </p>
+        <p style="margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12.5px;word-break:break-all;">
+          <a href="${escapeHtml(input.referralUrl)}" style="color:#0E684E;font-weight:600;text-decoration:underline;">${escapeHtml(input.referralUrl)}</a>
+        </p>
+      </div>
+    `
+    : "";
+
   const bodyHtml = `
-    <p style="margin:0 0 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#0E684E;">
-      Confirmed
-    </p>
-    <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
-      You're on the Wakeup waitlist.
+    <h1 style="margin:0 0 12px;font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
+      You&apos;re on the list.
     </h1>
     <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#4C4F4A;">
-      Wakeup is a calm, human-centred developer operating system combining <strong style="color:#111315;">Projects</strong>, <strong style="color:#111315;">Focus</strong>, <strong style="color:#111315;">Ideas</strong>, and local <strong style="color:#111315;">Windows Machine Control</strong> with strict No-AI / BYOK privacy.
+      Your email is verified and your Wakeup waitlist request is confirmed.
     </p>
-    <p style="margin:0 0 22px;font-size:15px;line-height:1.65;color:#4C4F4A;">
-      We are currently in private beta, and invitations go out in batches so every workspace stays fast and reliable. We'll email you as soon as your invite is ready.
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#4C4F4A;">
+      Beta access is not enabled automatically — we review and approve requests in batches before 2027 starts so every workspace stays fast. When you&apos;re approved, you&apos;ll get one email with direct access.
     </p>
-    <div style="margin:0 0 6px;padding:16px 18px;border-radius:12px;background-color:#F6F8F7;border:1px solid #E2E8E5;border-left:3px solid #0E684E;">
-      <p style="margin:0 0 4px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#0E684E;">
-        Follow the build
-      </p>
-      <p style="margin:0;font-size:14px;line-height:1.6;color:#111315;">
-        Want to follow the journey while we build Wakeup? Connect with the creator on X at
-        <a href="https://x.com/goelsahhab" style="color:#0E684E;font-weight:600;text-decoration:underline;">@goelsahhab</a>.
-        You can follow along or send a DM anytime.
-      </p>
-    </div>
+    ${referralBlock}
+    ${renderFounderNote(founderNote)}
   `;
-  const footerHtml = `Wakeup · Personal Developer OS &nbsp;·&nbsp; <a href="https://x.com/goelsahhab" style="color:#0E684E;text-decoration:underline;">@goelsahhab</a> &nbsp;·&nbsp; <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#666B67;text-decoration:underline;">Unsubscribe</a>`;
-  const text = `You're on the Wakeup waitlist.\n\nWakeup is a calm developer operating system combining Projects, Focus, Ideas, and local Machine Control with strict No-AI / BYOK privacy.\n\nWe are currently in private beta, and invitations are going out gradually. We'll email you when your invite is ready.\n\nWant to follow the journey while we build Wakeup? Connect with the creator on X at @goelsahhab (https://x.com/goelsahhab). You can follow along or send a DM.\n\nUnsubscribe: ${input.unsubscribeUrl}`;
+
+  const footerHtml = `Wakeup &middot; Developer OS &nbsp;&middot;&nbsp; <a href="https://x.com/goelsahhab" style="color:#0E684E;text-decoration:underline;">@goelsahhab</a> &nbsp;&middot;&nbsp; <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6A6D67;text-decoration:underline;">Unsubscribe</a>`;
+  const text = `You're on the Wakeup waitlist.\n\nYour email is verified and your request is confirmed for review. Beta access is approved in batches — we'll email you as soon as your spot opens.\n${input.referralUrl ? `\nYour referral link: ${input.referralUrl}\n` : ""}\nNote from Kavya (@goelsahhab): ${founderNote}\n\nUnsubscribe: ${input.unsubscribeUrl}`;
+
   return {
     subject,
     html: wrapLayout(
       subject,
-      "Your spot on the Wakeup private-beta waitlist is confirmed.",
+      "Your email is verified and your Wakeup waitlist spot is confirmed.",
       "CONFIRMED",
       bodyHtml,
       footerHtml
@@ -182,46 +220,89 @@ export function renderBetaInvitationEmail(input: {
   expiresDays?: number;
 }): RenderedEmail {
   const days = input.expiresDays ?? 7;
-  const subject = "You're invited to the Wakeup private beta";
+  const subject = "You're in — Wakeup private beta is open for you";
+  const founderNote =
+    "Welcome in. Use Wakeup for your real daily projects, break things, and tell me honestly what slows you down — reply or DM @goelsahhab anytime.";
+
   const bodyHtml = `
-    <p style="margin:0 0 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#0E684E;">
-      Private Beta Access
-    </p>
-    <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
-      Your Wakeup private-beta invite is ready
+    <h1 style="margin:0 0 12px;font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
+      You&apos;re approved for Wakeup.
     </h1>
     <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#4C4F4A;">
-      Your account has been approved for private-beta access. Accept your single-use invitation below and sign in with your matching Google account.
+      Your beta request is approved. Open your single-use link below and sign in with your matching Google account to enter the workspace immediately.
     </p>
-    <div style="margin:0 0 22px;padding:12px 16px;background-color:#F6F8F7;border:1px solid #E2E8E5;border-radius:10px;">
-      <span style="display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:#666B67;">Approved Google Account</span>
+    <div style="margin:0 0 22px;padding:12px 16px;background-color:#F7F6F1;border:1px solid #E5E2D9;border-radius:10px;">
+      <span style="display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.1em;color:#6A6D67;">Approved Google Account</span>
       <strong style="display:block;margin-top:2px;font-size:14px;color:#111315;">${escapeHtml(input.approvedEmail)}</strong>
     </div>
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 22px;">
       <tr>
         <td style="border-radius:999px;background-color:#0E684E;">
           <a href="${escapeHtml(input.inviteUrl)}" style="display:inline-block;padding:13px 26px;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:999px;">
-            Accept beta invitation &rarr;
+            Open Wakeup workspace &rarr;
           </a>
         </td>
       </tr>
     </table>
-    <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#666B67;">
-      This single-use invitation expires in <strong style="color:#111315;">${days} days</strong>.
-      Need help? Reach out to <a href="https://x.com/goelsahhab" style="color:#0E684E;text-decoration:underline;">@goelsahhab</a>.
+    <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#6A6D67;">
+      Single-use link valid for <strong style="color:#111315;">${days} days</strong>.
     </p>
-    <p style="margin:0;font-size:12px;line-height:1.5;color:#7A807B;word-break:break-all;">
-      Invite link: <a href="${escapeHtml(input.inviteUrl)}" style="color:#0E684E;text-decoration:underline;">${escapeHtml(input.inviteUrl)}</a>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#7A7D77;word-break:break-all;">
+      Direct link: <a href="${escapeHtml(input.inviteUrl)}" style="color:#0E684E;text-decoration:underline;">${escapeHtml(input.inviteUrl)}</a>
     </p>
+    ${renderFounderNote(founderNote)}
   `;
-  const footerHtml = `Wakeup Private Beta &nbsp;·&nbsp; Approved email: ${escapeHtml(input.approvedEmail)}`;
-  const text = `Your Wakeup private-beta invite is ready.\n\nApproved Google email: ${input.approvedEmail}\nAccept your single-use invitation (expires in ${days} days): ${input.inviteUrl}\n\nSign in with your matching Google account (${input.approvedEmail}). Support: https://x.com/goelsahhab`;
+  const footerHtml = `Wakeup Private Beta &nbsp;&middot;&nbsp; Approved email: ${escapeHtml(input.approvedEmail)} &nbsp;&middot;&nbsp; <a href="https://wakeup.kavi.live/" style="color:#0E684E;text-decoration:underline;">wakeup.kavi.live</a>`;
+  const text = `You're in — Wakeup private beta is open for you.\n\nApproved Google email: ${input.approvedEmail}\nOpen your workspace (valid for ${days} days): ${input.inviteUrl}\n\nNote from Kavya (@goelsahhab): ${founderNote}`;
+
   return {
     subject,
     html: wrapLayout(
       subject,
-      "Your Wakeup private-beta invitation is ready.",
-      "BETA INVITE",
+      "Your Wakeup beta access has been approved.",
+      "APPROVED",
+      bodyHtml,
+      footerHtml
+    ),
+    text,
+  };
+}
+
+export function renderWaitlistRejectionEmail(input: {
+  homeUrl: string;
+  unsubscribeUrl: string;
+}): RenderedEmail {
+  const subject = "Update on your Wakeup beta request";
+  const founderNote =
+    "Keeping it transparent with you: we're keeping the current beta batch small so I can talk to every early user and fix rough edges fast. Your request wasn't lost — as we open wider before 2027, I'd still love to have you try Wakeup.";
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 12px;font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#111315;">
+      Update on your beta request
+    </h1>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#4C4F4A;">
+      Thanks for requesting early access to Wakeup. We&apos;ve reviewed this batch and aren&apos;t able to offer workspace access right now.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
+      <tr>
+        <td style="border-radius:999px;background-color:#171916;">
+          <a href="${escapeHtml(input.homeUrl)}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:600;color:#FCFBF8;text-decoration:none;border-radius:999px;">
+            Visit wakeup.kavi.live &rarr;
+          </a>
+        </td>
+      </tr>
+    </table>
+    ${renderFounderNote(founderNote)}
+  `;
+  const footerHtml = `Wakeup &middot; Developer OS &nbsp;&middot;&nbsp; <a href="https://x.com/goelsahhab" style="color:#0E684E;text-decoration:underline;">@goelsahhab</a> &nbsp;&middot;&nbsp; <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6A6D67;text-decoration:underline;">Unsubscribe</a>`;
+  const text = `Update on your Wakeup beta request\n\nThanks for requesting early access to Wakeup. We've reviewed this batch and aren't able to offer workspace access right now.\n\nVisit Wakeup: ${input.homeUrl}\n\nNote from Kavya (@goelsahhab): ${founderNote}\n\nUnsubscribe: ${input.unsubscribeUrl}`;
+
+  return {
+    subject,
+    html: wrapLayout(
+      subject,
+      "An update on your Wakeup private-beta request.",
+      "UPDATE",
       bodyHtml,
       footerHtml
     ),
@@ -246,7 +327,7 @@ export function renderFounderCampaignEmail(input: {
 
   const bodyHtml = `
     <p style="margin:0 0 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:#0E684E;">
-      Founder Note
+      From Kavya (@goelsahhab)
     </p>
     <h1 style="margin:0 0 18px;font-size:22px;font-weight:700;line-height:1.25;letter-spacing:-0.02em;color:#111315;">
       ${escapeHtml(input.subject)}
@@ -254,11 +335,11 @@ export function renderFounderCampaignEmail(input: {
     ${paragraphs}
   `;
 
-  const footerHtml = `Wakeup Updates &nbsp;·&nbsp; <a href="https://x.com/goelsahhab" style="color:#0E684E;text-decoration:underline;">@goelsahhab</a> &nbsp;·&nbsp; <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#666B67;text-decoration:underline;">Unsubscribe</a>`;
+  const footerHtml = `Wakeup Updates &nbsp;&middot;&nbsp; <a href="https://x.com/goelsahhab" style="color:#0E684E;text-decoration:underline;">@goelsahhab</a> &nbsp;&middot;&nbsp; <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6A6D67;text-decoration:underline;">Unsubscribe</a>`;
   const text = `${input.subject}\n\n${input.bodyMarkdown}\n\n---\n@goelsahhab (https://x.com/goelsahhab)\nUnsubscribe: ${input.unsubscribeUrl}`;
   return {
     subject: input.subject,
-    html: wrapLayout(input.subject, input.subject, "DISPATCH", bodyHtml, footerHtml),
+    html: wrapLayout(input.subject, input.subject, "FOUNDER NOTE", bodyHtml, footerHtml),
     text,
   };
 }

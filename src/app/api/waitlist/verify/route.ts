@@ -6,6 +6,13 @@ import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
 import { renderWaitlistWelcomeEmail } from "@/lib/email/templates";
 import { parseAttributionFromInput } from "@/lib/analytics/attribution";
 import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
+import {
+  WK_NOTICE_COOKIE,
+  WK_WAITLIST_LEAD_COOKIE,
+  createLeadSessionCookieValue,
+  createNoticeCookieValue,
+  generateReferralCode,
+} from "@/lib/waitlistSession";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +39,8 @@ async function redeemVerificationToken(rawToken: string | null) {
           utmMedium: true,
           utmCampaign: true,
           referrer: true,
+          referralCode: true,
+          referredByLeadId: true,
         },
       },
     },
@@ -47,6 +56,7 @@ async function redeemVerificationToken(rawToken: string | null) {
 
   const rawUnsubToken = generateSecureToken();
   const unsubTokenHash = hashToken(rawUnsubToken);
+  const referralCode = tokenRecord.lead.referralCode || generateReferralCode();
 
   const txResult = await prisma.$transaction(async (tx) => {
     const consumed = await tx.waitlistVerificationToken.updateMany({
@@ -63,14 +73,23 @@ async function redeemVerificationToken(rawToken: string | null) {
       where: { id: tokenRecord.lead.id },
       data: {
         status:
+          tokenRecord.lead.status === "APPROVED" ||
           tokenRecord.lead.status === "INVITED" ||
           tokenRecord.lead.status === "ACTIVATED"
             ? tokenRecord.lead.status
             : "CONFIRMED",
         confirmedAt: tokenRecord.lead.confirmedAt || now,
         unsubscribeTokenHash: unsubTokenHash,
+        referralCode,
       },
     });
+
+    if (!wasConfirmed && tokenRecord.lead.referredByLeadId) {
+      await tx.waitlistLead.updateMany({
+        where: { id: tokenRecord.lead.referredByLeadId },
+        data: { referralCount: { increment: 1 } },
+      });
+    }
 
     return { won: true as const, firstConfirmation: !wasConfirmed };
   });
@@ -90,7 +109,8 @@ async function redeemVerificationToken(rawToken: string | null) {
   ) {
     const origin = getPublicAppOrigin();
     const unsubscribeUrl = `${origin}/waitlist/unsubscribe?token=${encodeURIComponent(rawUnsubToken)}`;
-    const welcome = renderWaitlistWelcomeEmail({ unsubscribeUrl });
+    const referralUrl = `${origin}/?ref=${encodeURIComponent(referralCode)}`;
+    const welcome = renderWaitlistWelcomeEmail({ unsubscribeUrl, referralUrl });
 
     await sendAndRecordEmail({
       to: tokenRecord.lead.email,
@@ -119,9 +139,18 @@ async function redeemVerificationToken(rawToken: string | null) {
       path: "/waitlist/verify",
       attribution: parsedAttr.utmSource || parsedAttr.referrerHost ? parsedAttr : undefined,
     });
+
+    if (tokenRecord.lead.referredByLeadId) {
+      await recordAnalyticsEvent({
+        eventName: FUNNEL_EVENTS.REFERRAL_VERIFIED,
+        dedupeKey: `referral_verified:${tokenRecord.lead.id}`,
+        path: "/waitlist/verify",
+        attribution: parsedAttr.utmSource || parsedAttr.referrerHost ? parsedAttr : undefined,
+      });
+    }
   }
 
-  return { ok: true as const, status: 200 };
+  return { ok: true as const, status: 200, leadId: tokenRecord.lead.id };
 }
 
 export async function POST(request: Request) {
@@ -140,7 +169,42 @@ export async function POST(request: Request) {
     typeof body?.token === "string" ? body.token : null
   );
   if (!res.ok) {
-    return NextResponse.json({ error: res.error }, { status: res.status });
+    const errResponse = NextResponse.json(
+      { error: res.error, redirectUrl: "/" },
+      { status: res.status }
+    );
+    errResponse.cookies.set(
+      WK_NOTICE_COOKIE,
+      createNoticeCookieValue("verify_error", res.error),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 10,
+        secure: process.env.NODE_ENV === "production",
+      }
+    );
+    return errResponse;
   }
-  return NextResponse.json({ ok: true });
+
+  const okResponse = NextResponse.json({ ok: true, redirectUrl: "/" });
+  okResponse.cookies.set(WK_NOTICE_COOKIE, createNoticeCookieValue("verified"), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 10,
+    secure: process.env.NODE_ENV === "production",
+  });
+  okResponse.cookies.set(
+    WK_WAITLIST_LEAD_COOKIE,
+    createLeadSessionCookieValue(res.leadId),
+    {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 90,
+      secure: process.env.NODE_ENV === "production",
+    }
+  );
+  return okResponse;
 }

@@ -15,6 +15,7 @@ import {
   sanitizeVisitorId,
   type FunnelEventName,
 } from "@/lib/analytics/funnel";
+import { WK_REF_COOKIE, sanitizeReferralCode } from "@/lib/waitlistSession";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
       eventName?: unknown;
       dedupeKey?: unknown;
       isEntry?: unknown;
+      sharePlatform?: unknown;
     } | null;
 
     if (!body || typeof body.path !== "string") {
@@ -182,12 +184,19 @@ export async function POST(req: NextRequest) {
       typeof body.eventName === "string" &&
       ALLOWED_CLIENT_EVENTS.has(body.eventName)
     ) {
+      const sharePlat =
+        body.eventName === FUNNEL_EVENTS.SOCIAL_SHARE_CLICKED &&
+        (body.sharePlatform === "x" || body.sharePlatform === "linkedin")
+          ? body.sharePlatform
+          : undefined;
       await recordAnalyticsEvent({
         eventName: body.eventName as FunnelEventName,
         dedupeKey,
         visitorId,
         path: normalizedPath,
-        attribution: parsed,
+        attribution: sharePlat
+          ? { ...parsed, normalizedSource: sharePlat }
+          : parsed,
       });
     } else if (!isEventOnly && (normalizedPath === "/" || isEntry)) {
       await recordAnalyticsEvent({
@@ -196,6 +205,24 @@ export async function POST(req: NextRequest) {
         visitorId,
         path: normalizedPath,
         attribution: parsed,
+      });
+    }
+
+    const cleanRef = sanitizeReferralCode(parsed.refCode);
+    if (!isEventOnly && cleanRef) {
+      await recordAnalyticsEvent({
+        eventName: FUNNEL_EVENTS.REFERRAL_LINK_VISITED,
+        dedupeKey: `ref_visit:${visitorId}:${cleanRef}:${dayKey}`,
+        visitorId,
+        path: normalizedPath,
+        attribution: parsed,
+      });
+      response.cookies.set(WK_REF_COOKIE, cleanRef, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+        secure: process.env.NODE_ENV === "production",
       });
     }
 

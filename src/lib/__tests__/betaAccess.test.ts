@@ -131,6 +131,8 @@ test("All protected API routes enforce requireBetaSession or explicit gateway/we
     path.join("machines", "pair", "init", "route.ts"),
     path.join("machines", "pair", "complete", "route.ts"),
     path.join("waitlist", "route.ts"),
+    path.join("waitlist", "status", "route.ts"),
+    path.join("waitlist", "notice", "route.ts"),
     path.join("waitlist", "verify", "route.ts"),
     path.join("waitlist", "unsubscribe", "route.ts"),
     path.join("webhooks", "resend", "route.ts"),

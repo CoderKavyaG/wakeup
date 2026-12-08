@@ -26,7 +26,53 @@ export function BetaStatusToast() {
         nextSearch ? `?${nextSearch}` : ""
       }${window.location.hash}`;
       window.history.replaceState({}, "", cleanUrl);
+      return;
     }
+
+    fetch("/api/waitlist/status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const notice = data?.notice as { kind?: string; message?: string } | null;
+        if (!notice?.kind) return;
+        if (notice.kind === "verified") {
+          setGateUi({
+            gateKey: "pending",
+            badge: "Email Verified",
+            title: "Your email is verified.",
+            description: "Your Wakeup waitlist request is confirmed. You can share your referral link below to move up the queue.",
+            tone: "pending",
+            canJoinWaitlist: false,
+          });
+        } else if (notice.kind === "approved") {
+          setGateUi({
+            gateKey: "pending",
+            badge: "Beta Approved",
+            title: "You're in.",
+            description: "Your Wakeup beta access has been approved. Sign in with your approved Google account to open your workspace.",
+            tone: "pending",
+            canJoinWaitlist: false,
+          });
+        } else if (notice.kind === "rejected") {
+          setGateUi({
+            gateKey: "paused",
+            badge: "Request Reviewed",
+            title: "Beta batch full",
+            description: "Your Wakeup beta request has been reviewed. We aren't able to offer access at this time.",
+            tone: "paused",
+            canJoinWaitlist: false,
+          });
+        } else if (notice.kind === "verify_error") {
+          setGateUi({
+            gateKey: "restricted",
+            badge: "Verification",
+            title: "Verification link issue",
+            description: notice.message || "This verification link is invalid or has expired.",
+            tone: "blocked",
+            canJoinWaitlist: false,
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   if (!gateUi || dismissed) return null;
@@ -86,7 +132,10 @@ export function BetaStatusToast() {
         </div>
         <button
           type="button"
-          onClick={() => setDismissed(true)}
+          onClick={() => {
+            setDismissed(true);
+            fetch("/api/waitlist/status", { method: "DELETE" }).catch(() => {});
+          }}
           aria-label="Dismiss notification"
           className="rounded-md p-1 text-[#6F746C] hover:bg-black/[0.05] hover:text-[#111315] cursor-pointer"
         >

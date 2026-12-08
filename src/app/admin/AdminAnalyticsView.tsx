@@ -159,6 +159,29 @@ interface AnalyticsPayload {
     sources: string[];
     campaigns: string[];
   };
+  waitlistBreakdown?: {
+    pendingVerification: number;
+    confirmedAwaitingReview: number;
+    approved: number;
+    rejected: number;
+    activated: number;
+  };
+  referrals?: {
+    referralVisits: number;
+    referralSubmissions: number;
+    referralVerified: number;
+    referralCopies: number;
+    xShareInitiated: number;
+    linkedinShareInitiated: number;
+    uniqueReferrers: number;
+    referralConversionRate: number;
+    topReferrers: Array<{
+      email: string;
+      referralCode: string | null;
+      referralCount: number;
+      status: string;
+    }>;
+  };
 }
 
 interface CampaignPreset {
@@ -558,6 +581,96 @@ export function AdminAnalyticsView() {
               ))}
             </div>
           </section>
+
+          {/* Section 1B: Waitlist Status Breakdown & Referral Growth */}
+          {data.waitlistBreakdown && data.referrals && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section className="rounded-xl border border-white/[0.06] bg-[#0d0d10] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-white/75">
+                    Waitlist Pipeline Breakdown
+                  </h3>
+                  <span className="font-mono text-[10px] text-white/40">
+                    Current DB state
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                  {[
+                    ["Pending Verify", data.waitlistBreakdown.pendingVerification, "text-white/70"],
+                    ["Awaiting Review", data.waitlistBreakdown.confirmedAwaitingReview, "text-sky-300"],
+                    ["Approved", data.waitlistBreakdown.approved, "text-emerald-400"],
+                    ["Rejected", data.waitlistBreakdown.rejected, "text-rose-300"],
+                    ["Activated", data.waitlistBreakdown.activated, "text-emerald-300"],
+                  ].map(([lbl, val, cls]) => (
+                    <div
+                      key={String(lbl)}
+                      className="rounded-lg border border-white/[0.05] bg-black/30 p-2.5"
+                    >
+                      <div className="font-mono text-[9px] uppercase text-white/40">
+                        {lbl}
+                      </div>
+                      <div className={`mt-1 font-mono text-lg font-semibold ${cls}`}>
+                        {Number(val).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-white/[0.06] bg-[#0d0d10] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-white/75">
+                    Referrals &amp; Social Share Initiated
+                  </h3>
+                  <span className="font-mono text-[10px] text-white/40">
+                    Click ≠ confirmed post
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs">
+                  {[
+                    ["Ref Visits", data.referrals.referralVisits],
+                    ["Ref Submits", data.referrals.referralSubmissions],
+                    ["Ref Verified", data.referrals.referralVerified],
+                    ["Copy Clicks", data.referrals.referralCopies],
+                    ["X Initiated", data.referrals.xShareInitiated],
+                    ["LI Initiated", data.referrals.linkedinShareInitiated],
+                  ].map(([lbl, val]) => (
+                    <div
+                      key={String(lbl)}
+                      className="rounded-lg border border-white/[0.05] bg-black/30 p-2"
+                    >
+                      <div className="font-mono text-[9px] uppercase text-white/40">
+                        {lbl}
+                      </div>
+                      <div className="mt-1 font-mono text-base font-semibold text-white">
+                        {Number(val).toLocaleString()}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {data.referrals.topReferrers.length > 0 && (
+                  <div className="space-y-1 pt-1">
+                    <div className="font-mono text-[9px] uppercase text-white/40">
+                      Top Referrers ({data.referrals.referralConversionRate}% visit → verified)
+                    </div>
+                    {data.referrals.topReferrers.slice(0, 4).map((r) => (
+                      <div
+                        key={r.email}
+                        className="flex items-center justify-between text-[11px] font-mono"
+                      >
+                        <span className="truncate text-white/80">
+                          {r.email} ({r.referralCode || "—"})
+                        </span>
+                        <span className="text-emerald-400">
+                          {r.referralCount} verified
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
 
           {/* Section 2: Daily Time Series + Vercel Web Analytics Status */}
           <div className="grid gap-4 lg:grid-cols-3">

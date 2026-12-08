@@ -30,8 +30,11 @@ export function trackClientFunnelEvent(
   eventName:
     | "pricing_or_product_interest"
     | "waitlist_cta_clicked"
-    | "signup_started",
-  dedupeScope?: string
+    | "signup_started"
+    | "referral_link_copied"
+    | "social_share_clicked",
+  dedupeScope?: string,
+  extra?: { sharePlatform?: "x" | "linkedin" }
 ) {
   if (typeof window === "undefined") return;
   try {
@@ -66,6 +69,7 @@ export function trackClientFunnelEvent(
         visitorId,
         eventName,
         dedupeKey,
+        ...(extra?.sharePlatform ? { sharePlatform: extra.sharePlatform } : {}),
       }),
       keepalive: true,
     }).catch(() => {});

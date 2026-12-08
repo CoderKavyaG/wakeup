@@ -12,6 +12,11 @@ import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
 import { renderWaitlistVerificationEmail } from "@/lib/email/templates";
 import { parseAttributionFromInput } from "@/lib/analytics/attribution";
 import { FUNNEL_EVENTS, recordAnalyticsEvent, sanitizeVisitorId } from "@/lib/analytics/funnel";
+import {
+  WK_REF_COOKIE,
+  generateReferralCode,
+  sanitizeReferralCode,
+} from "@/lib/waitlistSession";
 
 export const dynamic = "force-dynamic";
 
@@ -83,29 +88,58 @@ export async function POST(request: Request) {
         confirmedAt: true,
         bouncedAt: true,
         complainedAt: true,
+        referralCode: true,
+        referredByLeadId: true,
       },
     });
 
     // Never reveal subscriber existence or send to suppressed/already-confirmed leads
     if (existing && (existing.bouncedAt || existing.complainedAt)) {
-      return NextResponse.json({ ok: true, message: GENERIC_SUCCESS_MESSAGE });
+      return NextResponse.json({
+        ok: true,
+        verificationRequired: true,
+        message: GENERIC_SUCCESS_MESSAGE,
+      });
     }
 
     if (
       existing &&
       (existing.status === "CONFIRMED" ||
+        existing.status === "APPROVED" ||
         existing.status === "INVITED" ||
         existing.status === "ACTIVATED")
     ) {
       return NextResponse.json({
         ok: true,
         alreadyConfirmed: true,
+        verificationRequired: false,
         message: GENERIC_SUCCESS_MESSAGE,
       });
     }
 
+    const cookieHeader = request.headers.get("cookie") || "";
+    const refCookieMatch = cookieHeader.match(new RegExp(`(?:^|;\\s*)${WK_REF_COOKIE}=([^;]+)`));
+    const incomingRefCode =
+      sanitizeReferralCode((body as Record<string, unknown>).refCode) ||
+      sanitizeReferralCode(refCookieMatch?.[1] ? decodeURIComponent(refCookieMatch[1]) : null);
+
+    let resolvedReferrerLeadId: string | null = existing?.referredByLeadId || null;
+    if (!resolvedReferrerLeadId && incomingRefCode) {
+      const referrerLead = await prisma.waitlistLead.findFirst({
+        where: {
+          referralCode: incomingRefCode,
+          status: { in: ["CONFIRMED", "APPROVED", "INVITED", "ACTIVATED"] },
+        },
+        select: { id: true, email: true },
+      });
+      if (referrerLead && referrerLead.email !== email && referrerLead.id !== existing?.id) {
+        resolvedReferrerLeadId = referrerLead.id;
+      }
+    }
+
     const rawUnsubToken = generateSecureToken();
     const unsubTokenHash = hashToken(rawUnsubToken);
+    const nextReferralCode = existing?.referralCode || generateReferralCode();
 
     const lead = await prisma.$transaction(async (tx) => {
       const targetLead = existing
@@ -116,6 +150,10 @@ export async function POST(request: Request) {
               marketingConsent,
               unsubscribedAt: null,
               unsubscribeTokenHash: unsubTokenHash,
+              referralCode: nextReferralCode,
+              ...(resolvedReferrerLeadId && !existing.referredByLeadId
+                ? { referredByLeadId: resolvedReferrerLeadId }
+                : {}),
               ...attribution,
             },
           })
@@ -125,6 +163,8 @@ export async function POST(request: Request) {
               status: "PENDING_VERIFICATION",
               marketingConsent,
               unsubscribeTokenHash: unsubTokenHash,
+              referralCode: nextReferralCode,
+              referredByLeadId: resolvedReferrerLeadId,
               ...attribution,
             },
           });
@@ -156,11 +196,10 @@ export async function POST(request: Request) {
       unsubscribeUrl,
     });
 
-    const cookieHeader = request.headers.get("cookie") || "";
-    const cookieMatch = cookieHeader.match(/(?:^|;\s*)wk_vid=([^;]+)/);
+    const vidCookieMatch = cookieHeader.match(/(?:^|;\s*)wk_vid=([^;]+)/);
     const visitorId =
       sanitizeVisitorId((body as Record<string, unknown>).visitorId) ||
-      sanitizeVisitorId(cookieMatch?.[1] ? decodeURIComponent(cookieMatch[1]) : null);
+      sanitizeVisitorId(vidCookieMatch?.[1] ? decodeURIComponent(vidCookieMatch[1]) : null);
 
     const parsedAttr = parseAttributionFromInput({
       path: "/",
@@ -170,7 +209,7 @@ export async function POST(request: Request) {
         utm_campaign: attribution.utmCampaign || undefined,
         utm_content: typeof (body as Record<string, unknown>).utmContent === "string" ? String((body as Record<string, unknown>).utmContent) : undefined,
         utm_term: typeof (body as Record<string, unknown>).utmTerm === "string" ? String((body as Record<string, unknown>).utmTerm) : undefined,
-        ref: typeof (body as Record<string, unknown>).refCode === "string" ? String((body as Record<string, unknown>).refCode) : undefined,
+        ref: incomingRefCode || undefined,
       },
       referrer: attribution.referrer || undefined,
       currentOriginHost: request.headers.get("host"),
@@ -181,10 +220,24 @@ export async function POST(request: Request) {
       dedupeKey: `waitlist_submitted:${lead.id}`,
       visitorId,
       path: "/waitlist",
-      attribution: parsedAttr.utmSource || parsedAttr.referrerHost ? parsedAttr : undefined,
+      attribution: parsedAttr.utmSource || parsedAttr.referrerHost || parsedAttr.refCode ? parsedAttr : undefined,
     });
 
-    return NextResponse.json({ ok: true, message: GENERIC_SUCCESS_MESSAGE });
+    if (resolvedReferrerLeadId) {
+      await recordAnalyticsEvent({
+        eventName: FUNNEL_EVENTS.REFERRAL_SUBMITTED,
+        dedupeKey: `referral_submitted:${lead.id}`,
+        visitorId,
+        path: "/waitlist",
+        attribution: parsedAttr,
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      verificationRequired: true,
+      message: GENERIC_SUCCESS_MESSAGE,
+    });
   } catch (err) {
     console.error("[/api/waitlist] error:", err);
     return NextResponse.json(

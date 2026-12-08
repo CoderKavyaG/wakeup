@@ -136,6 +136,35 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
     await loadAll();
   }
 
+  async function handleWaitlistDecision(
+    leadId: string,
+    leadEmail: string,
+    action: "APPROVE" | "REJECT" | "RETRY_EMAIL"
+  ) {
+    const res = await fetch(`/api/admin/waitlist/${leadId}/decision`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setNotice(data?.error || `Waitlist ${action.toLowerCase()} failed.`);
+    } else if (data.emailDelivered === false) {
+      setNotice(
+        `Status updated for ${leadEmail}, but email delivery failed (${data.emailError}). Use Retry Email.`
+      );
+    } else {
+      setNotice(
+        action === "APPROVE"
+          ? `Approved ${leadEmail} and sent beta access email.`
+          : action === "REJECT"
+          ? `Reviewed ${leadEmail} (rejected) and sent update email.`
+          : `Retried email delivery for ${leadEmail}.`
+      );
+    }
+    await loadAll();
+  }
+
   async function handleCampaignAction(mode: "preview" | "test_send" | "send") {
     const res = await fetch("/api/admin/campaigns", {
       method: "POST",
@@ -322,9 +351,11 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
               >
                 <option value="">All statuses ({waitlistTotal})</option>
                 <option value="PENDING_VERIFICATION">Pending Verification</option>
-                <option value="CONFIRMED">Confirmed</option>
+                <option value="CONFIRMED">Confirmed (Awaiting Review)</option>
+                <option value="APPROVED">Approved</option>
                 <option value="INVITED">Invited</option>
                 <option value="ACTIVATED">Activated</option>
+                <option value="REJECTED">Rejected</option>
                 <option value="UNSUBSCRIBED">Unsubscribed</option>
                 <option value="BOUNCED">Bounced</option>
               </select>
@@ -343,30 +374,80 @@ export function AdminControlCenter({ adminEmail }: { adminEmail: string }) {
                   <tr>
                     <th className="px-4 py-3">Email</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Source / UTM</th>
+                    <th className="px-4 py-3">Source / Referrals</th>
                     <th className="px-4 py-3">Created</th>
-                    <th className="px-4 py-3">Action</th>
+                    <th className="px-4 py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.04]">
                   {waitlist.map((lead) => (
                     <tr key={lead.id}>
-                      <td className="px-4 py-3 font-mono">{lead.email}</td>
-                      <td className="px-4 py-3">{lead.status}</td>
+                      <td className="px-4 py-3 font-mono">
+                        <div>{lead.email}</div>
+                        {lead.lastEmailError && (
+                          <div className="mt-1 text-[10px] text-amber-400">
+                            Email failed: {lead.lastEmailError}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                            lead.status === "APPROVED" || lead.status === "ACTIVATED" || lead.status === "INVITED"
+                              ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-300"
+                              : lead.status === "REJECTED"
+                              ? "border-rose-500/30 bg-rose-500/15 text-rose-300"
+                              : lead.status === "CONFIRMED"
+                              ? "border-sky-500/30 bg-sky-500/15 text-sky-300"
+                              : "border-white/15 bg-white/[0.04] text-white/60"
+                          }`}
+                        >
+                          {lead.status}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-white/60">
-                        {lead.source || "landing"} {lead.utmCampaign ? `· ${lead.utmCampaign}` : ""}
+                        <div>
+                          {lead.source || "landing"} {lead.utmCampaign ? `· ${lead.utmCampaign}` : ""}
+                        </div>
+                        {lead.referralCount > 0 && (
+                          <div className="font-mono text-[10px] text-emerald-400">
+                            {lead.referralCount} verified referral{lead.referralCount === 1 ? "" : "s"}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-white/50">
                         {new Date(lead.createdAt).toLocaleDateString()}
                       </td>
                       <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => void handleCreateInvite(lead.email)}
-                          className="rounded-md bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                        >
-                          Send Invite
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(lead.status === "CONFIRMED" || lead.status === "PENDING_VERIFICATION" || lead.status === "REJECTED") && (
+                            <button
+                              type="button"
+                              onClick={() => void handleWaitlistDecision(lead.id, lead.email, "APPROVE")}
+                              className="rounded-md bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {(lead.status === "CONFIRMED" || lead.status === "PENDING_VERIFICATION") && (
+                            <button
+                              type="button"
+                              onClick={() => void handleWaitlistDecision(lead.id, lead.email, "REJECT")}
+                              className="rounded-md bg-rose-500/15 px-2.5 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          )}
+                          {lead.lastEmailError && (lead.status === "APPROVED" || lead.status === "INVITED" || lead.status === "REJECTED") && (
+                            <button
+                              type="button"
+                              onClick={() => void handleWaitlistDecision(lead.id, lead.email, "RETRY_EMAIL")}
+                              className="rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                            >
+                              Retry Email
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
