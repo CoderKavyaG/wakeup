@@ -8,7 +8,7 @@ import {
   normalizeWaitlistEmail,
 } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
-import { renderBetaInvitationEmail } from "@/lib/email/templates";
+import { renderPublishedBetaInvitationEmail } from "@/lib/email/templates";
 import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 
 export const dynamic = "force-dynamic";
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
 
   const origin = getPublicAppOrigin();
   const inviteUrl = `${origin}/invite/${encodeURIComponent(rawToken)}`;
-  const rendered = renderBetaInvitationEmail({
+  const rendered = await renderPublishedBetaInvitationEmail({
     inviteUrl,
     approvedEmail: email,
     expiresDays,

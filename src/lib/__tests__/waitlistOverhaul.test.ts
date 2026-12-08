@@ -46,7 +46,7 @@ test("1. All 5 Wakeup emails use real wakeup-logo-light.png, light-first layout,
 
   for (const email of [verify, welcome, invite, reject, dispatch]) {
     assert.match(email.html, /wakeup-logo-light\.png/);
-    assert.match(email.html, /#F5F3ED/);
+    assert.match(email.html, /#FAFAFA/);
     assert.match(email.html, /@goelsahhab/);
     assert.doesNotMatch(email.html, /#0B0D0C;padding:20px 32px/);
   }

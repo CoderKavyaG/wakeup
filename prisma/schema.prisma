@@ -716,5 +716,35 @@ model CampaignLink {
   @@index([createdAt])
 }
 
+model EmailTemplateVersion {
+  id             String    @id @default(cuid())
+  templateKey    String
+  version        Int
+  status         String    @default("DRAFT") // "DRAFT" | "PUBLISHED" | "ARCHIVED"
+  name           String
+  purpose        String
+  triggerLabel   String
+  subject        String
+  preheader      String
+  greeting       String
+  headline       String
+  bodyMarkdown   String    @db.Text
+  founderNote    String    @db.Text
+  signature      String
+  ctaLabel       String?
+  footerNote     String
+  socialHandle   String    @default("@goelsahhab")
+  referralCopy   String?   @db.Text
+  styleTokens    Json
+  updatedByEmail String?
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([templateKey, version])
+  @@index([templateKey, status])
+  @@index([createdAt])
+}
+
 
 

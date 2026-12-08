@@ -56,7 +56,7 @@ test("Email templates render required branding, subject, and @goelsahhab link", 
   const welcome = renderWaitlistWelcomeEmail({
     unsubscribeUrl: "https://wakeup.test/waitlist/unsubscribe?token=xyz",
   });
-  assert.equal(welcome.subject, "You're on the Wakeup waitlist.");
+  assert.equal(welcome.subject, "You're on the Wakeup list.");
   assert.ok(welcome.html.includes("https://x.com/goelsahhab"));
   assert.ok(welcome.text.includes("@goelsahhab"));
 

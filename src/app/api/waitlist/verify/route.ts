@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { checkDistributedRateLimit } from "@/lib/ratelimit";
 import { generateSecureToken, hashToken } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
-import { renderWaitlistWelcomeEmail } from "@/lib/email/templates";
+import { renderPublishedWaitlistWelcomeEmail } from "@/lib/email/templates";
 import { parseAttributionFromInput } from "@/lib/analytics/attribution";
 import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
 import {
@@ -110,7 +110,7 @@ async function redeemVerificationToken(rawToken: string | null) {
     const origin = getPublicAppOrigin();
     const unsubscribeUrl = `${origin}/waitlist/unsubscribe?token=${encodeURIComponent(rawUnsubToken)}`;
     const referralUrl = `${origin}/?ref=${encodeURIComponent(referralCode)}`;
-    const welcome = renderWaitlistWelcomeEmail({ unsubscribeUrl, referralUrl });
+    const welcome = await renderPublishedWaitlistWelcomeEmail({ unsubscribeUrl, referralUrl });
 
     await sendAndRecordEmail({
       to: tokenRecord.lead.email,

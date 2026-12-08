@@ -9,7 +9,7 @@ import {
   sanitizeAttribution,
 } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
-import { renderWaitlistVerificationEmail } from "@/lib/email/templates";
+import { renderPublishedWaitlistVerificationEmail } from "@/lib/email/templates";
 import { parseAttributionFromInput } from "@/lib/analytics/attribution";
 import { FUNNEL_EVENTS, recordAnalyticsEvent, sanitizeVisitorId } from "@/lib/analytics/funnel";
 import {
@@ -183,7 +183,7 @@ export async function POST(request: Request) {
     const origin = getPublicAppOrigin();
     const verifyUrl = `${origin}/waitlist/verify?token=${encodeURIComponent(rawVerifyToken)}`;
     const unsubscribeUrl = `${origin}/waitlist/unsubscribe?token=${encodeURIComponent(rawUnsubToken)}`;
-    const rendered = renderWaitlistVerificationEmail({ verifyUrl, unsubscribeUrl });
+    const rendered = await renderPublishedWaitlistVerificationEmail({ verifyUrl });
 
     await sendAndRecordEmail({
       to: email,

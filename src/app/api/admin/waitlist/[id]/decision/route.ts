@@ -4,8 +4,8 @@ import { requireAdminSession } from "@/lib/betaAccess";
 import { generateSecureToken, hashToken } from "@/lib/waitlistTokens";
 import { getPublicAppOrigin, sendAndRecordEmail } from "@/lib/email/resend";
 import {
-  renderBetaInvitationEmail,
-  renderWaitlistRejectionEmail,
+  renderPublishedBetaInvitationEmail,
+  renderPublishedWaitlistRejectionEmail,
 } from "@/lib/email/templates";
 import { createNoticeCookieValue } from "@/lib/waitlistSession";
 import { FUNNEL_EVENTS, recordAnalyticsEvent } from "@/lib/analytics/funnel";
@@ -121,7 +121,7 @@ export async function POST(
     });
 
     const inviteUrl = `${origin}/invite/${encodeURIComponent(rawToken)}`;
-    const rendered = renderBetaInvitationEmail({
+    const rendered = await renderPublishedBetaInvitationEmail({
       inviteUrl,
       approvedEmail: lead.email,
       expiresDays,
@@ -213,7 +213,7 @@ export async function POST(
     );
     const homeUrl = `${origin}/api/waitlist/notice?t=${encodeURIComponent(noticeToken)}`;
     const unsubscribeUrl = `${origin}/waitlist/unsubscribe?token=${encodeURIComponent(rawUnsub)}`;
-    const rendered = renderWaitlistRejectionEmail({ homeUrl, unsubscribeUrl });
+    const rendered = await renderPublishedWaitlistRejectionEmail({ homeUrl, unsubscribeUrl });
 
     const emailResult = await sendAndRecordEmail({
       to: lead.email,
@@ -264,7 +264,7 @@ export async function POST(
       },
     });
     const inviteUrl = `${origin}/invite/${encodeURIComponent(rawToken)}`;
-    const rendered = renderBetaInvitationEmail({
+    const rendered = await renderPublishedBetaInvitationEmail({
       inviteUrl,
       approvedEmail: lead.email,
       expiresDays,
@@ -312,7 +312,7 @@ export async function POST(
     );
     const homeUrl = `${origin}/api/waitlist/notice?t=${encodeURIComponent(noticeToken)}`;
     const unsubscribeUrl = `${origin}/waitlist/unsubscribe?token=${encodeURIComponent(rawUnsub)}`;
-    const rendered = renderWaitlistRejectionEmail({ homeUrl, unsubscribeUrl });
+    const rendered = await renderPublishedWaitlistRejectionEmail({ homeUrl, unsubscribeUrl });
     const emailResult = await sendAndRecordEmail({
       to: lead.email,
       subject: rendered.subject,
