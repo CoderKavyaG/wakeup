@@ -6,9 +6,9 @@ import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { WakeupLogo } from "./WakeupLogo";
-import { GoogleSignInButton } from "./GoogleSignInButton";
 import { MobileDesktopHandoff } from "./MobileDesktopHandoff";
 import { WaitlistSignupForm } from "./WaitlistSignupForm";
+import { focusHeroWaitlist } from "./waitlistFocus";
 
 export function ClosingCtaSection() {
   return (
@@ -24,10 +24,7 @@ export function ClosingCtaSection() {
           Wakeup brings your projects, focus, ideas, and local workspace together.
         </p>
         <div className="mt-9 flex justify-center">
-          <WaitlistSignupForm source="closing_cta" className="w-full max-w-lg mx-auto text-left" />
-        </div>
-        <div className="mt-4 flex justify-center">
-          <GoogleSignInButton label="Already approved? Sign in" showGoogleIcon={false} size="sm" />
+          <WaitlistSignupForm source="closing_cta" inputId="closing-waitlist-email" className="w-full max-w-lg mx-auto text-left" />
         </div>
         <div className="mx-auto mt-8 max-w-md text-left md:hidden">
           <MobileDesktopHandoff variant="muted" />
@@ -143,7 +140,13 @@ export function MarketingFooter() {
               Your personal operating system for projects, daily focus, ideas, and paired local machines.
             </p>
             <div className="pt-1">
-              <GoogleSignInButton label="Open Wakeup" showGoogleIcon={false} variant="light" size="sm" />
+              <button
+                type="button"
+                onClick={focusHeroWaitlist}
+                className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-[#FAFBF9] px-4 py-1.5 text-[13.5px] font-medium text-[#0B0D0C] transition-colors hover:bg-[#62D9B2] cursor-pointer"
+              >
+                Join waitlist
+              </button>
             </div>
           </div>
 

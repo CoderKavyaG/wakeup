@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import {
   ArrowRight,
   Check,
@@ -20,7 +21,16 @@ interface WaitlistSignupFormProps {
   source?: string;
   compact?: boolean;
   className?: string;
+  inputId?: string;
+  showSocialProof?: boolean;
 }
+
+const STACKED_AVATARS = [
+  "/images/kavya-avatar.jpg",
+  "/images/waitlist/avatar-1.jpg",
+  "/images/waitlist/avatar-2.jpg",
+  "/images/waitlist/avatar-3.jpg",
+];
 
 interface VerifiedWaitlistMember {
   verified: boolean;
@@ -36,12 +46,16 @@ export function WaitlistSignupForm({
   source = "landing",
   compact = false,
   className = "",
+  inputId,
+  showSocialProof = false,
 }: WaitlistSignupFormProps) {
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [feedback, setFeedback] = useState("");
   const [member, setMember] = useState<VerifiedWaitlistMember | null>(null);
+  const [alreadyOnList, setAlreadyOnList] = useState(false);
+  const [waitlistCount, setWaitlistCount] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -50,6 +64,9 @@ export function WaitlistSignupForm({
       .then((data) => {
         if (data?.waitlistMember?.verified) {
           setMember(data.waitlistMember);
+        }
+        if (typeof data?.waitlistCount === "number") {
+          setWaitlistCount(data.waitlistCount);
         }
       })
       .catch(() => {});
@@ -95,6 +112,14 @@ export function WaitlistSignupForm({
         return;
       }
 
+      if (data?.alreadyConfirmed && data?.waitlistMember?.verified) {
+        setMember(data.waitlistMember);
+        setAlreadyOnList(true);
+        setStatus("idle");
+        setEmail("");
+        return;
+      }
+
       setStatus("success");
       setFeedback(
         data?.message ||
@@ -132,7 +157,9 @@ export function WaitlistSignupForm({
               <CheckCircle2 className="h-4 w-4" />
             </span>
             <span className="text-[15px] font-semibold tracking-tight text-[#111315]">
-              You&apos;re on the list.
+              {alreadyOnList
+                ? "You\u2019re already part of the waitlist."
+                : "You\u2019re on the list."}
             </span>
           </div>
           {member.queuePosition !== null && (
@@ -273,6 +300,7 @@ export function WaitlistSignupForm({
             <div className="flex flex-1 items-center gap-2.5 pl-3 pr-2">
               <Mail className="h-4 w-4 shrink-0 text-[#6F746C]" />
               <input
+                id={inputId}
                 type="email"
                 name="email"
                 value={email}
@@ -301,7 +329,7 @@ export function WaitlistSignupForm({
                 </>
               ) : (
                 <>
-                  <span>Join the waitlist</span>
+                  <span>Join Wakeup</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -320,9 +348,32 @@ export function WaitlistSignupForm({
         </div>
       )}
 
-      <p className="mt-2.5 text-[12px] text-[#6F746C]">
-        Private beta · Joining the waitlist does not create immediate workspace access.
-      </p>
+      {showSocialProof ? (
+        <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2.5 text-[12.5px] text-[#4C4F4A]">
+          <div className="flex items-center -space-x-2" aria-hidden="true">
+            {STACKED_AVATARS.map((src) => (
+              <Image
+                key={src}
+                src={src}
+                alt=""
+                width={26}
+                height={26}
+                className="h-[26px] w-[26px] rounded-full object-cover ring-2 ring-white shadow-xs"
+              />
+            ))}
+          </div>
+          <span>
+            <strong className="font-semibold text-[#111315]">
+              {Math.max(100, waitlistCount ?? 0).toLocaleString()}+
+            </strong>{" "}
+            builders already on the waitlist
+          </span>
+        </div>
+      ) : (
+        <p className="mt-2.5 text-[12px] text-[#6F746C]">
+          Private beta · Enter your email to request early access.
+        </p>
+      )}
     </div>
   );
 }

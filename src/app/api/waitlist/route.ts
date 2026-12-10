@@ -14,6 +14,8 @@ import { parseAttributionFromInput } from "@/lib/analytics/attribution";
 import { FUNNEL_EVENTS, recordAnalyticsEvent, sanitizeVisitorId } from "@/lib/analytics/funnel";
 import {
   WK_REF_COOKIE,
+  buildLinkedInShareUrl,
+  buildXShareUrl,
   generateReferralCode,
   sanitizeReferralCode,
 } from "@/lib/waitlistSession";
@@ -89,7 +91,9 @@ export async function POST(request: Request) {
         bouncedAt: true,
         complainedAt: true,
         referralCode: true,
+        referralCount: true,
         referredByLeadId: true,
+        createdAt: true,
       },
     });
 
@@ -109,11 +113,50 @@ export async function POST(request: Request) {
         existing.status === "INVITED" ||
         existing.status === "ACTIVATED")
     ) {
+      let code = existing.referralCode;
+      if (!code) {
+        code = generateReferralCode();
+        await prisma.waitlistLead
+          .update({
+            where: { id: existing.id },
+            data: { referralCode: code },
+          })
+          .catch(() => {});
+      }
+
+      const origin = getPublicAppOrigin();
+      const referralUrl = code ? `${origin}/?ref=${encodeURIComponent(code)}` : null;
+
+      let queuePosition: number | null = null;
+      if (existing.status === "CONFIRMED") {
+        const ahead = await prisma.waitlistLead.count({
+          where: {
+            status: { in: ["CONFIRMED", "APPROVED", "INVITED", "ACTIVATED"] },
+            createdAt: { lt: existing.createdAt },
+          },
+        });
+        queuePosition = Math.max(1, ahead - existing.referralCount * 3 + 1);
+      }
+
       return NextResponse.json({
         ok: true,
         alreadyConfirmed: true,
         verificationRequired: false,
-        message: GENERIC_SUCCESS_MESSAGE,
+        message: "You're already part of the Wakeup waitlist.",
+        waitlistMember: {
+          verified: true,
+          status: existing.status,
+          referralCode: code,
+          referralUrl,
+          referralCount: existing.referralCount,
+          queuePosition,
+          shareUrls: referralUrl
+            ? {
+                x: buildXShareUrl(referralUrl),
+                linkedin: buildLinkedInShareUrl(referralUrl),
+              }
+            : null,
+        },
       });
     }
 

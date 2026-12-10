@@ -17,7 +17,6 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { GoogleSignInButton } from "./GoogleSignInButton";
 import { WaitlistSignupForm } from "./WaitlistSignupForm";
 
 type HeroSurfaceId = "projects" | "focus" | "machine";
@@ -223,10 +222,9 @@ export function WorkstationHero() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.48, delay: 0.12, ease: EASE_OUT }}
-              className="mx-auto mt-5 max-w-[540px] text-[15.5px] leading-[1.6] text-[#4C4F4A] sm:text-[17.5px]"
+              className="mx-auto mt-5 max-w-[560px] text-[15.5px] leading-[1.6] text-[#4C4F4A] sm:text-[17.5px]"
             >
-              Projects, focus, ideas, and your development machine — brought
-              together in one personal operating system.
+              Your projects, your notes, and your laptop — in one window. Capture anything from Telegram, and it&apos;s waiting in the morning.
             </motion.p>
 
             <motion.div
@@ -335,12 +333,18 @@ export function WorkstationHero() {
             </motion.div>
 
             <motion.div
+              id="hero-waitlist"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45, delay: 0.18, ease: EASE_OUT }}
               className="mt-7 flex flex-col items-center justify-center gap-4 sm:mt-8"
             >
-              <WaitlistSignupForm source="hero" className="w-full max-w-lg mx-auto" />
+              <WaitlistSignupForm
+                source="hero"
+                inputId="hero-waitlist-email"
+                showSocialProof
+                className="w-full max-w-lg mx-auto"
+              />
               <div className="flex flex-wrap items-center justify-center gap-5">
                 <a
                   href="#workspace"
@@ -352,12 +356,6 @@ export function WorkstationHero() {
                     aria-hidden="true"
                   />
                 </a>
-                <GoogleSignInButton
-                  label="Approved? Sign in"
-                  variant="outline"
-                  showGoogleIcon={false}
-                  size="sm"
-                />
               </div>
             </motion.div>
           </div>

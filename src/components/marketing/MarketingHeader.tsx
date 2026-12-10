@@ -2,11 +2,10 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { signIn } from "next-auth/react";
 import { ChevronDown } from "lucide-react";
 import { WakeupLogo } from "./WakeupLogo";
-import { GoogleSignInButton } from "./GoogleSignInButton";
 import { MobileNavDrawer } from "./MobileNavDrawer";
+import { focusHeroWaitlist } from "./waitlistFocus";
 
 const PRODUCT_ITEMS = [
   {
@@ -159,21 +158,15 @@ export function MarketingHeader() {
           </Link>
         </nav>
 
-        {/* Right: Log in + Primary CTA + Mobile Drawer */}
+        {/* Right: Primary Waitlist CTA + Mobile Drawer */}
         <div className="flex shrink-0 items-center gap-3 sm:gap-4">
           <button
             type="button"
-            onClick={() => void signIn("google", { callbackUrl: "/dashboard" })}
-            className="hidden lg:inline-flex items-center rounded-full px-3 py-1.5 font-[family-name:var(--font-display)] text-[13.5px] font-medium text-[#4C4F4A] transition-colors hover:text-[#111315] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E] cursor-pointer"
+            onClick={focusHeroWaitlist}
+            className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-[#111315] px-4 py-1.5 font-[family-name:var(--font-display)] text-[13.5px] font-medium text-white transition-colors hover:bg-[#1f2326] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E684E] cursor-pointer"
           >
-            Log in
+            Join waitlist
           </button>
-          <GoogleSignInButton
-            label="Open Wakeup"
-            mobileLabel="Open Wakeup"
-            showGoogleIcon={false}
-            size="sm"
-          />
           <MobileNavDrawer />
         </div>
       </div>

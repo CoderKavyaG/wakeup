@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Menu, X, ExternalLink } from "lucide-react";
-import { GoogleSignInButton } from "./GoogleSignInButton";
 import { MobileDesktopHandoff } from "./MobileDesktopHandoff";
+import { focusHeroWaitlist } from "./waitlistFocus";
 
 const SECTION_LINKS = [
   { href: "/#workspace", label: "Workspace & Focus", desc: "Projects OS, task capture, Cockpit" },
@@ -105,14 +105,18 @@ export function MobileNavDrawer() {
             </a>
 
             <div className="mt-5 space-y-3">
-              <GoogleSignInButton
-                label="Open Wakeup"
-                showGoogleIcon={false}
-                size="md"
-                className="w-full justify-center"
-              />
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  focusHeroWaitlist();
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-full bg-[#111315] px-5 py-2.5 text-[14px] font-medium text-white transition-colors hover:bg-[#1f2326] cursor-pointer"
+              >
+                Join waitlist
+              </button>
               <p className="text-center text-[11.5px] text-[#5A5D57]">
-                Uses Google sign-in for your private workspace.
+                Enter your email on the page to request early access.
               </p>
               <MobileDesktopHandoff variant="muted" compact />
             </div>

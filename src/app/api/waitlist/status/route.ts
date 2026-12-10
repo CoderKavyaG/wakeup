@@ -111,10 +111,19 @@ export async function GET(req: NextRequest) {
     };
   }
 
+  const waitlistCount = await prisma.waitlistLead
+    .count({
+      where: {
+        status: { not: "REJECTED" },
+      },
+    })
+    .catch(() => 0);
+
   return NextResponse.json(
     {
       notice: notice ? { kind: notice.kind, message: notice.message || null } : null,
       waitlistMember,
+      waitlistCount,
     },
     { headers: { "Cache-Control": "no-store, private" } }
   );
